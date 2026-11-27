@@ -27,13 +27,13 @@ for (const packageInfo of publicPackages) {
   ].sort();
 
   const pnpmArguments = ["--filter", packageInfo.name, "pack", "--dry-run", "--json"];
-  const pnpmCliPath = process.env.npm_execpath;
-  const output = pnpmCliPath
-    ? execFileSync(process.execPath, [pnpmCliPath, ...pnpmArguments], {
-        cwd: workspaceRoot,
-        encoding: "utf8",
-      })
-    : execFileSync("pnpm", pnpmArguments, { cwd: workspaceRoot, encoding: "utf8" });
+  const pnpmCliPath = process.env.npm_execpath || "pnpm";
+  const isJavaScriptCli = /\.[cm]?js$/iu.test(pnpmCliPath);
+  const output = execFileSync(
+    isJavaScriptCli ? process.execPath : pnpmCliPath,
+    isJavaScriptCli ? [pnpmCliPath, ...pnpmArguments] : pnpmArguments,
+    { cwd: workspaceRoot, encoding: "utf8" },
+  );
   const pack = JSON.parse(output);
   const actualFiles = pack.files.map(({ path: file }) => file).sort();
 

@@ -7,6 +7,13 @@ documented breaking changes.
 
 ## Unreleased
 
+## 2.0.1 - 2026-11-27
+
+### Fixed
+
+- Rutube movie discovery skips videos that explicitly block embedding and tries the
+  next exact catalog match.
+
 ## 2.0.0 - 2026-11-13
 
 ### Breaking changes

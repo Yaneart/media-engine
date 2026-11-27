@@ -4,16 +4,16 @@ import { normalizeProviderSearchText } from "../shared/mapping.js";
 const MOVIE_CATEGORY_ID = 4;
 const GENERIC_MOVIE_WORDS = new Set(["film", "movie", "фильм", "кино"]);
 
-export function selectRutubeMovie(
+export function findRutubeMovies(
   candidates: RutubeMovieCandidate[],
   title: string,
   year: number,
   minDurationSeconds: number,
-): RutubeMovieCandidate | undefined {
+): RutubeMovieCandidate[] {
   const normalizedTitle = normalizeProviderSearchText(title);
-  if (!normalizedTitle) return undefined;
+  if (!normalizedTitle) return [];
 
-  return candidates.find(
+  return candidates.filter(
     (candidate) =>
       isPublicMovie(candidate, minDurationSeconds) &&
       hasExactYear(candidate.title, year) &&

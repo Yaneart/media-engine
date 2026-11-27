@@ -1,5 +1,9 @@
 import { ProviderError, type ProviderContext } from "@media-engine/core";
-import { fetchJson } from "../shared/index.js";
+import {
+  deferProviderRateLimitFromResponse,
+  fetchJson,
+  parseJsonResponse,
+} from "../shared/index.js";
 import type { RutubeStreamingConfig } from "./config.js";
 
 const MAX_TITLE_LENGTH = 500;
@@ -43,6 +47,39 @@ export async function searchRutubeMovies(
   });
 
   return parseRutubeSearchResponse(config.name, payload, config.searchResultLimit);
+}
+
+export async function isRutubeEmbedBlocked(
+  config: RutubeStreamingConfig,
+  videoId: string,
+  signal: AbortSignal,
+): Promise<boolean> {
+  await config.rateLimitGate.wait(signal);
+  signal.throwIfAborted();
+  const url = new URL(`/api/play/options/${videoId}/`, config.baseUrl);
+  url.searchParams.set("format", "json");
+  const response = await config.fetch(url, {
+    headers: {
+      Accept: "application/json",
+      Referer: new URL(`/play/embed/${videoId}`, config.baseUrl).href,
+      "User-Agent": config.userAgent,
+    },
+    signal,
+  });
+  deferProviderRateLimitFromResponse(config.rateLimitGate, response);
+
+  if (response.status !== 244 && response.status !== 403 && response.status !== 404) {
+    await response.body?.cancel();
+    return false;
+  }
+
+  const payload = await parseJsonResponse<unknown>(
+    config.name,
+    response,
+    config.maxResponseBytes,
+    signal,
+  );
+  return isRecord(payload) && isRecord(payload.detail) && payload.detail.type === "blocking_rule";
 }
 
 export function createRutubeSearchUrl(

@@ -1,15 +1,17 @@
 import type { StreamingProvider } from "@media-engine/core";
 import { rethrowIfProviderAborted } from "../shared/abort.js";
-import { searchRutubeMovies } from "./client.js";
+import { isRutubeEmbedBlocked, searchRutubeMovies } from "./client.js";
 import {
   createRutubeCapabilities,
   createRutubeConfig,
   type RutubeStreamingProviderOptions,
 } from "./config.js";
 import { mapRutubeAvailability } from "./mapping.js";
-import { selectRutubeMovie } from "./matching.js";
+import { findRutubeMovies } from "./matching.js";
 
 export type { RutubeStreamingProviderOptions } from "./config.js";
+
+const EMBED_CHECK_TIMEOUT_MS = 2_500;
 
 export function rutubeStreamingProvider(
   options: RutubeStreamingProviderOptions = {},
@@ -27,13 +29,27 @@ export function rutubeStreamingProvider(
 
       try {
         const candidates = await searchRutubeMovies(config, query.title!, query.year!, context);
-        const candidate = selectRutubeMovie(
+        const matches = findRutubeMovies(
           candidates,
           query.title!,
           query.year!,
           config.minDurationSeconds,
         );
-        return candidate ? mapRutubeAvailability(config, candidate, query) : null;
+        if (!matches.length) return null;
+
+        const timeout = AbortSignal.timeout(EMBED_CHECK_TIMEOUT_MS);
+        const signal = context.signal ? AbortSignal.any([context.signal, timeout]) : timeout;
+        for (const candidate of matches) {
+          const blocked = await isRutubeEmbedBlocked(config, candidate.id, signal).catch(
+            (error: unknown) => {
+              rethrowIfProviderAborted(context, error);
+              return false;
+            },
+          );
+          context.signal?.throwIfAborted();
+          if (!blocked) return mapRutubeAvailability(config, candidate, query);
+        }
+        return null;
       } catch (error) {
         rethrowIfProviderAborted(context, error);
         throw error;
