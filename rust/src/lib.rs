@@ -2,6 +2,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod runtime;
+pub use runtime::{Engine, EngineConfig};
 mod related;
 pub use related::*;
 
@@ -20,14 +22,14 @@ pub enum Namespace {
 }
 pub type ExternalIds = BTreeMap<Namespace, String>;
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Source {
     pub provider: String,
     pub ids: ExternalIds,
     pub url: String,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum FailureCode {
     ProviderError,
@@ -40,7 +42,7 @@ pub enum FailureCode {
     ProviderNotSupported,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Failure {
     pub provider: String,
     pub code: FailureCode,
@@ -48,14 +50,14 @@ pub struct Failure {
     pub message: String,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Error {
     InvalidQuery,
     Providers(Vec<Failure>),
     Cancelled,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Providers {
     pub requested: Vec<String>,
     pub successful: Vec<String>,
@@ -63,7 +65,7 @@ pub struct Providers {
 }
 
 /// Partial responses carry usable data alongside providers.failed.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Meta {
     pub providers: Providers,

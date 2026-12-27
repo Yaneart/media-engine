@@ -443,6 +443,26 @@ where
         }
         Ok(rows)
     }
+    async fn shiki_related(&mut self, q: &RelatedQuery) -> Result<(Vec<Relation>, usize), Error> {
+        let id = &q.ids[&Shikimori];
+        let max_bytes = 2 * 1024 * 1024;
+
+        (self.fetch)(IdentityRequest {
+            source: Shiki.name(),
+            url: format!("{REST}/animes/{id}/related"),
+            body: None,
+            user_agent: Some("MediaEngine/2.0.1 (https://github.com/Yaneart/media-engine)"),
+            max_bytes,
+        })
+        .await
+        .and_then(|bytes| {
+            if bytes.len() > max_bytes {
+                Err(Shiki.error(FailureCode::ProviderResponseTooLarge))
+            } else {
+                crate::related::decode_related(&bytes, q.limit)
+            }
+        })
+    }
     pub async fn related(
         &mut self,
         q: RelatedQuery,
@@ -454,86 +474,95 @@ where
         if q.limit == 0 {
             return Ok(response);
         }
-        if self.providers.contains(&Shiki) && q.ids.contains_key(&Shikimori) {
-            let id = &q.ids[&Shikimori];
-            let max_bytes = 2 * 1024 * 1024;
-            let result = (self.fetch)(IdentityRequest {
-                source: Shiki.name(),
-                url: format!("{REST}/animes/{id}/related"),
-                body: None,
-                user_agent: Some("MediaEngine/2.0.1 (https://github.com/Yaneart/media-engine)"),
-                max_bytes,
-            })
-            .await
-            .and_then(|bytes| {
-                if bytes.len() > max_bytes {
-                    Err(Shiki.error(FailureCode::ProviderResponseTooLarge))
-                } else {
-                    crate::related::decode_related(&bytes, q.limit)
-                }
-            });
-            if let Some((relations, count)) = response.record(Shiki, result)? {
-                response.counts.insert(Shiki.name(), count);
-                response.data = relations;
+        let shiki = self.providers.contains(&Shiki) && q.ids.contains_key(&Shikimori);
+        let use_ani = self.providers.contains(&Ani) && Ani.supports(Some(Anime), &q.ids);
+        let (left, right) = if let Some(engine) = &self.engine {
+            let limits = engine.limits();
+            let mut left = engine.client();
+            let mut right = engine.client();
+            futures_util::future::try_join(
+                limits.optional(Shiki.name(), shiki, left.shiki_related(&q)),
+                limits.optional(Ani.name(), use_ani, right.ani_lookup(&q.ids, true)),
+            )
+            .await?
+        } else {
+            let left = if shiki {
+                Some(self.shiki_related(&q).await)
+            } else {
+                None
+            };
+            if matches!(left, Some(Err(Error::Cancelled))) {
+                return Err(Error::Cancelled);
             }
+            let right = if use_ani {
+                Some(self.ani_lookup(&q.ids, true).await)
+            } else {
+                None
+            };
+            (left, right)
+        };
+        if let Some(result) = left
+            && let Some((relations, count)) = response.record(Shiki, result)?
+        {
+            response.counts.insert(Shiki.name(), count);
+            response.data = relations;
         }
-        if self.providers.contains(&Ani) && Ani.supports(Some(Anime), &q.ids) {
-            let result = self.ani_lookup(&q.ids, true).await;
-            if let Some(data) = response.record(Ani, result)? {
-                let count = response.counts.entry(Ani.name()).or_default();
-                for edge in list(&data["relations"]["edges"])
-                    .iter()
-                    .take(q.limit.into())
-                {
-                    let node = &edge["node"];
-                    if node["type"] != "ANIME" {
-                        continue;
-                    }
-                    let Some(row) = ani(node) else { continue };
-                    *count += 1;
-                    let kind = match edge["relationType"]
-                        .as_str()
-                        .unwrap_or("")
-                        .to_lowercase()
-                        .as_str()
-                    {
-                        "parent" => "parent_story",
-                        s @ ("adaptation" | "alternative" | "character" | "compilation"
-                        | "contains" | "prequel" | "sequel" | "side_story" | "source"
-                        | "spin_off" | "summary") => s,
-                        _ => "other",
-                    }
-                    .to_string();
-                    let source = row.source();
-                    let c = row.candidate;
-                    if let Some(existing) = response.data.iter_mut().find(|r| {
-                        r.kind == kind && c.ids.iter().any(|(k, v)| r.item.ids.get(k) == Some(v))
-                    }) {
-                        for alias in c.alternative_titles {
-                            if !existing.item.alternative_titles.contains(&alias) {
-                                existing.item.alternative_titles.push(alias)
-                            }
-                        }
-                        continue;
-                    }
-                    response.data.push(Relation {
-                        kind,
-                        sources: vec![source],
-                        item: RelatedItem {
-                            id: c.id,
-                            r#type: Anime,
-                            ids: c.ids,
-                            title: c.title,
-                            original_title: c.original_title,
-                            alternative_titles: c.alternative_titles,
-                            year: c.year,
-                            release_date: row.fields.release_date,
-                            anime_kind: row.fields.anime_kind,
-                            episodes_count: row.fields.episodes_count,
-                            status: row.fields.status,
-                        },
-                    });
+        if let Some(result) = right
+            && let Some(data) = response.record(Ani, result)?
+        {
+            let count = response.counts.entry(Ani.name()).or_default();
+            for edge in list(&data["relations"]["edges"])
+                .iter()
+                .take(q.limit.into())
+            {
+                let node = &edge["node"];
+                if node["type"] != "ANIME" {
+                    continue;
                 }
+                let Some(row) = ani(node) else { continue };
+                *count += 1;
+                let kind = match edge["relationType"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_lowercase()
+                    .as_str()
+                {
+                    "parent" => "parent_story",
+                    s @ ("adaptation" | "alternative" | "character" | "compilation"
+                    | "contains" | "prequel" | "sequel" | "side_story" | "source"
+                    | "spin_off" | "summary") => s,
+                    _ => "other",
+                }
+                .to_string();
+                let source = row.source();
+                let c = row.candidate;
+                if let Some(existing) = response.data.iter_mut().find(|r| {
+                    r.kind == kind && c.ids.iter().any(|(k, v)| r.item.ids.get(k) == Some(v))
+                }) {
+                    for alias in c.alternative_titles {
+                        if !existing.item.alternative_titles.contains(&alias) {
+                            existing.item.alternative_titles.push(alias)
+                        }
+                    }
+                    continue;
+                }
+                response.data.push(Relation {
+                    kind,
+                    sources: vec![source],
+                    item: RelatedItem {
+                        id: c.id,
+                        r#type: Anime,
+                        ids: c.ids,
+                        title: c.title,
+                        original_title: c.original_title,
+                        alternative_titles: c.alternative_titles,
+                        year: c.year,
+                        release_date: row.fields.release_date,
+                        anime_kind: row.fields.anime_kind,
+                        episodes_count: row.fields.episodes_count,
+                        status: row.fields.status,
+                    },
+                });
             }
         }
         response.data.truncate(q.limit.into());

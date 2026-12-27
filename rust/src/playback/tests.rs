@@ -57,6 +57,7 @@ async fn adapters() {
                 filmix_device: c["filmixDevice"].as_str().unwrap_or("0123456789abcdef"),
                 filmix_base: c["filmixBase"].as_str(),
                 titles: titles.as_deref(),
+                video: None,
                 now_ms: c["nowMs"].as_i64().unwrap_or(1700000000000),
                 partial: &|mut v| {
                     strip_null(&mut v);

@@ -28,7 +28,7 @@ pub struct Fields {
     pub released_on: Option<String>,
     pub age_rating: Option<String>,
 }
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Metadata {
     #[serde(flatten)]
     pub item: Candidate,

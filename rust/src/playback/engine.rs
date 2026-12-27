@@ -108,6 +108,8 @@ where
             return Err(Error::InvalidQuery);
         }
         let plan = query.prepare(config, metadata).await?;
+        let video = metadata.engine.as_ref().map(Engine::video);
+        let limits = metadata.engine.as_ref().map(Engine::limits);
         let slots: Vec<Slot> = plan.providers.iter().map(|_| Slot::default()).collect();
         let state = Mutex::new((slots, emit));
         // All futures are scoped to this call. Dropping it drops pending HTTP work.
@@ -116,6 +118,7 @@ where
             .iter()
             .enumerate()
             .map(|(i, &provider)| {
+                let limits = limits.as_ref();
                 let state = &state;
                 let plan = &plan;
                 let partial = move |value| {
@@ -136,10 +139,16 @@ where
                         filmix_base: config.filmix_base.as_deref(),
                         filmix_device: &config.filmix_device,
                         titles: self.anime_titles,
+                        video,
                         now_ms: (self.clock)(),
                         partial: &partial,
                     };
-                    (i, ctx.lookup(&self.fetch).await)
+                    let lookup = ctx.lookup(&self.fetch);
+                    let result = match limits {
+                        Some(l) => l.call(provider, runtime::deadline(provider), lookup).await,
+                        None => lookup.await,
+                    };
+                    (i, result)
                 })
             })
             .collect();

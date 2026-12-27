@@ -372,3 +372,82 @@ eight progressive frames. No external service or credential is required.
 VeoVeo probes run sequentially within a provider. Expiry uses the provider
 start time. Scheduling, timeout budgets, cache, retries and cancellation under
 load remain in ME01-06. No live playback or browser checks were performed.
+
+## ME01-06 cache, limits and cancellation
+
+Use [Engine](../rust/src/runtime/mod.rs) in a Tokio runtime with time enabled.
+Create one instance per immutable configuration and credential set. Clone it
+across requests. The older MetadataClient and Playback entry points still support
+isolated adapter tests without shared state. The two transport functions take
+owned requests and must release all network work when dropped. The host enforces
+egress, response sizes, per-origin pacing and Retry-After. It attaches metadata
+credentials by provider. Keep URLs and cache contents out of logs.
+
+- The shared 500-entry LRU keys each operation by its input, including language,
+  filters, page or episode and IDs. Playback adds the trimmed user agent and
+  ordered anime title overrides. Each caller gets its own copy. Equal ordinary
+  reads share work even on errors. Dropping the final waiter drops pending work.
+  Progressive calls run independent streams. A cached final answer emits one
+  complete frame. Transport cancellation stops parallel metadata work immediately.
+- Fresh metadata lasts five minutes. Routed search and details return stale
+  snapshots for another 30 minutes with one background refresh. Relations use
+  stale data only after all failures are retryable. Check cached, stale and
+  providers on MetadataResponse. Empty clean searches last 15 seconds without
+  stale. Failed empty searches and failed identity lookups are retried on demand.
+  Recoverable details last 15 seconds. EngineConfig.fresh_details suppresses
+  these writes and all stale details for catalog sync. Identity evidence is
+  keyed by source, type and anchor. A confirmed anchor lasts one hour, even
+  if no other ID was found. An absent or mismatched anchor lasts five minutes.
+  Resolve IDs before selecting the details route and cache key. Keep identity
+  provenance specific to each caller. Source failures bypass cached details.
+- No stale video. Degraded results bypass the final cache. Otherwise use the
+  earliest link expiry less one second, or five minutes without expiry.
+  VideoHUB separately retains up to 256 playlists and sources by ID and agent.
+  Reusing a source preserves its original expiration even after a degraded embed.
+  When rebuilding a response, refresh a VideoHUB source with at most 21 seconds
+  left. The longest provider may consume 20 seconds before the final frame.
+  The SDK checks a one-second margin on read, so Rust can request a new link
+  earlier to avoid handing the player an expired URL after a slow neighbor.
+- [Limits](../rust/src/runtime/limits.rs) allow two active calls and 100 queued
+  per metadata or streaming provider. Queue time counts toward the provider
+  budget. Three consecutive retryable failures block calls for ten seconds,
+  followed by one exclusive probe. Cancellation releases the probe. Identity
+  sources run in parallel per pass with five seconds each and ten overall.
+  Discovery and related providers run concurrently in registration order for
+  merging. Routed details keep sequential fallback and the 2/3.5/6 s budgets.
+- Primary search retries transient failures once if every primary failed.
+  Primary details retain the first failure in diagnostics after a successful
+  retry. Adapters using the SDK default HTTP retry have one additional attempt
+  after 150 ms within the same deadline. Rust uses a fixed delay for reproducible
+  tests. The TS helper adds jitter and reads headers. The Rust transport contract
+  exposes sanitized failures only, so B04 must handle server-directed delays.
+  Do not stack another generic retry in the host.
+
+Run [the offline checks](../rust/tests/runtime.rs) from rust/ with built SDK
+packages and Node 26. The [reference](../scripts/rust-runtime.mjs) runs without
+network permissions. Use Linux for the isolated peak RSS measurement.
+
+```sh
+cargo test --locked --offline --test runtime -- --include-ignored
+cargo test --locked --offline --test runtime playback_metrics -- --ignored --nocapture
+```
+
+Twelve Shikimori reads including concurrent callers, expiry, 503, 401, timeout,
+open circuit and recovery gave the same ten HTTP requests, cache flags, relation
+counts and error codes. TMDB Official recovered on attempt two. Both engines
+cancelled before the first response and between snapshots. Rust tests additionally
+check a surviving neighbor, 102 occupied slots including the queue, cancellation
+of a recovery probe, short TTLs, eviction and signed URL expiry.
+
+Cold playback on Linux, one warm-up then ten new engines per runtime, 33 calls
+each. Collaps responds after 10 ms, VideoHUB playlist after 30 ms and its video
+immediately. Median time from call to first option and completion, peak process
+RSS including runtime and harness, Rust debug build with symbols disabled.
+
+| Runtime      | First option | Complete |   Peak RSS |
+| ------------ | -----------: | -------: | ---------: |
+| Node 26.15.1 |     12.05 ms | 34.79 ms | 86,444 KiB |
+| Rust 1.101.0 |     11.43 ms | 31.92 ms |  7,960 KiB |
+
+These measurements describe synthetic local scheduling. They exclude TLS,
+external providers, host fallback, SSE and real player startup. Repeat in B04.

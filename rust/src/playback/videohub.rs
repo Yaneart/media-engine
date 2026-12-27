@@ -22,6 +22,7 @@ fn text(v: &Value, max: usize) -> Option<&str> {
         .filter(|s| !s.is_empty() && s.encode_utf16().count() <= max)
 }
 
+#[derive(Clone)]
 struct Entry {
     id: String,
     coords: Option<(u32, u32)>,
@@ -76,11 +77,16 @@ struct Selection<'a> {
     ua: &'a str,
     episode: Option<Value>,
     suffix: String,
-    expiry: String,
 }
 
 impl Selection<'_> {
-    fn options(&self, item: &Entry, source: &str, video: Value) -> Option<Vec<Value>> {
+    fn options(
+        &self,
+        item: &Entry,
+        source: &str,
+        video: &Value,
+        expiry: i64,
+    ) -> Option<Vec<Value>> {
         let sources = video["sources"].as_object()?;
         let mut urls = HashSet::new();
         let mut options = Vec::new();
@@ -104,7 +110,7 @@ impl Selection<'_> {
                 "episode": self.episode,
                 "access": {"url":url,"headers":{"User-Agent":self.ua}},
                 "availability": "available",
-                "expiresAt": self.expiry,
+                "expiresAt": expires(expiry),
                 "sourceUrl": source
             }));
         }
@@ -175,17 +181,37 @@ pub(super) async fn lookup<F: Future<Output = Result<Value, Error>>>(
         req
     };
     let url = format!("{API}/playlist?pub=12&aggr=kp&id={id}");
-    let data = fetch(request(&url)).await?;
-    let serial = data["isSerial"].as_bool().ok_or_else(|| ctx.invalid())?;
-    let rows = data["items"].as_array().ok_or_else(|| ctx.invalid())?;
-    let entries: Vec<_> = rows
-        .iter()
-        .take(1000)
-        .filter_map(|row| entry(row, serial))
-        .collect();
-    if !rows.is_empty() && entries.is_empty() {
-        return Err(ctx.invalid());
-    }
+    let key = format!("{url}\0{ua}");
+    let (serial, entries, name): (bool, Vec<Entry>, Option<String>) =
+        if let Some((hit, _)) = ctx.video.and_then(|c| c.read(&key)) {
+            hit
+        } else {
+            let data = fetch(request(&url)).await?;
+            let serial = data["isSerial"].as_bool().ok_or_else(|| ctx.invalid())?;
+            let rows = data["items"].as_array().ok_or_else(|| ctx.invalid())?;
+            let entries: Vec<_> = rows
+                .iter()
+                .take(1000)
+                .filter_map(|row| entry(row, serial))
+                .collect();
+            if !rows.is_empty() && entries.is_empty() {
+                return Err(ctx.invalid());
+            }
+            let playlist = (
+                serial,
+                entries,
+                text(&data["titleName"], 500).map(str::to_owned),
+            );
+            if let Some(cache) = ctx.video {
+                cache.write(
+                    key,
+                    playlist.clone(),
+                    std::time::Duration::from_secs(300),
+                    std::time::Duration::ZERO,
+                )
+            }
+            playlist
+        };
     if serial == movie {
         return Ok(Value::Null);
     }
@@ -204,13 +230,12 @@ pub(super) async fn lookup<F: Future<Output = Result<Value, Error>>>(
         };
         Some(coords)
     };
-    let title = text(&data["titleName"], 500).or_else(|| q["title"].as_str());
+    let title = name.as_deref().or_else(|| q["title"].as_str());
     let selection = Selection {
         id,
         ua,
         episode,
         suffix,
-        expiry: expires(ctx.now_ms.saturating_add(300_000)),
     };
     let mut selected = entries
         .iter()
@@ -228,7 +253,20 @@ pub(super) async fn lookup<F: Future<Output = Result<Value, Error>>>(
                 break;
             };
             let source = format!("{API}/video/{}", item.id);
-            let task = Box::pin(fetch(request(&source)));
+            let key = format!("{source}\0{ua}");
+            let req = request(&source);
+            let task = Box::pin(async move {
+                if let Some(((video, expiry), _)) =
+                    ctx.video.and_then(|c| c.read::<(Value, i64)>(&key))
+                    // Allow the entire longest provider budget (queue included) plus
+                    // the one-second link margin before emitting the final frame.
+                    && expiry > ctx.now_ms.saturating_add(21_000)
+                {
+                    return Ok((video, expiry, None));
+                }
+                let video = fetch(req).await?;
+                Ok((video, ctx.now_ms.saturating_add(300000), Some(key)))
+            });
             running.push((index, item, source, task));
         }
         if running.is_empty() {
@@ -244,10 +282,27 @@ pub(super) async fn lookup<F: Future<Output = Result<Value, Error>>>(
         })
         .await;
         let (index, item, source, _) = running.remove(position);
-        match response.and_then(|video| {
-            selection
-                .options(item, &source, video)
-                .ok_or_else(|| ctx.invalid())
+        match response.and_then(|(video, expiry, key)| {
+            let options = selection
+                .options(item, &source, &video, expiry)
+                .ok_or_else(|| ctx.invalid())?;
+            if let (Some(cache), Some(key)) = (ctx.video, key)
+                && !options.is_empty()
+            {
+                let mut sources = serde_json::Map::new();
+                for (field, _, _) in QUALITIES {
+                    if let Some(s) = video["sources"][field].as_str() {
+                        sources.insert(field.into(), json!(s));
+                    }
+                }
+                cache.write(
+                    key,
+                    (json!({"sources":sources}), expiry),
+                    std::time::Duration::from_secs(299),
+                    std::time::Duration::ZERO,
+                );
+            }
+            Ok(options)
         }) {
             Err(Error::Cancelled) => return Err(Error::Cancelled),
             Err(e) => {
@@ -299,6 +354,7 @@ async fn first_usable_source_can_finish_before_the_first_playlist_entry() {
         filmix_base: None,
         filmix_device: "",
         titles: None,
+        video: None,
         now_ms: 0,
         partial: &|v| partials.lock().unwrap().push(v),
     };

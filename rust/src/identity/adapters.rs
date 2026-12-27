@@ -40,7 +40,7 @@ impl IdentitySource {
             })
         })
     }
-    pub(super) async fn lookup<F: Future<Output = Result<Vec<u8>, Error>>>(
+    pub(crate) async fn lookup<F: Future<Output = Result<Vec<u8>, Error>>>(
         self,
         kind: MediaType,
         anchor: &Anchor,

@@ -48,7 +48,7 @@ pub struct Anchor {
     pub namespace: Namespace,
     pub value: String,
 }
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Evidence {
     #[serde(flatten)]
     pub id: Anchor,
@@ -56,7 +56,7 @@ pub struct Evidence {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub matched: Option<Anchor>,
 }
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "code", rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Diagnostic {
     InvalidId {
@@ -82,7 +82,7 @@ pub enum Diagnostic {
     },
     BudgetExhausted,
 }
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Resolution {
     pub r#type: MediaType,
     pub ids: ExternalIds,
@@ -200,8 +200,19 @@ pub async fn resolve_identity<F: Future<Output = Result<Vec<u8>, Error>>>(
     kind: MediaType,
     input: &Value,
     sources: &[IdentitySource],
-    mut fetch: impl FnMut(IdentityRequest) -> F,
+    fetch: impl FnMut(IdentityRequest) -> F,
 ) -> Result<Resolution, Error> {
+    resolve(kind, input, sources, fetch, None).await
+}
+
+pub(crate) async fn resolve<F: Future<Output = Result<Vec<u8>, Error>>>(
+    kind: MediaType,
+    input: &Value,
+    sources: &[IdentitySource],
+    mut fetch: impl FnMut(IdentityRequest) -> F,
+    engine: Option<&crate::Engine>,
+) -> Result<Resolution, Error> {
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
     let mut diagnostics = vec![];
     let mut initial = ExternalIds::new();
     for (name, raw) in input.as_object().ok_or(Error::InvalidQuery)? {
@@ -230,6 +241,7 @@ pub async fn resolve_identity<F: Future<Output = Result<Vec<u8>, Error>>>(
     let mut cache = vec![];
     let (mut ids, mut provenance) = combine(&initial, &claims, &mut diagnostics);
     for pass in 0..3 {
+        let mut batch = vec![];
         for &adapter in sources {
             let Some(matched) = adapter.anchor(kind, &ids) else {
                 continue;
@@ -237,13 +249,33 @@ pub async fn resolve_identity<F: Future<Output = Result<Vec<u8>, Error>>>(
             if completed.contains(&(adapter, matched.clone())) {
                 continue;
             }
-            if calls == 12 {
+            if calls == 12 || engine.is_some() && tokio::time::Instant::now() >= deadline {
                 diagnostics.push(Diagnostic::BudgetExhausted);
                 break;
             }
             calls += 1;
+            batch.push((adapter, matched));
+        }
+        let mut responses = if let Some(engine) = engine {
+            futures_util::future::try_join_all(batch.iter().map(|(adapter, matched)| async move {
+                crate::runtime::outcome(
+                    engine
+                        .claims(*adapter, kind, matched.clone(), deadline)
+                        .await,
+                )
+            }))
+            .await?
+        } else {
+            vec![]
+        }
+        .into_iter();
+        for (adapter, matched) in batch {
             let source = adapter.name();
-            let found = match adapter.lookup(kind, &matched, &mut cache, &mut fetch).await {
+            let result = match responses.next() {
+                Some(result) => result,
+                None => adapter.lookup(kind, &matched, &mut cache, &mut fetch).await,
+            };
+            let found = match result {
                 Ok(found) => found,
                 Err(Error::Cancelled) => return Err(Error::Cancelled),
                 Err(Error::Providers(errors))

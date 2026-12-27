@@ -23,6 +23,7 @@ pub enum StreamResponse {
     Status,
 }
 /// A GET request. Never log the URL, which can contain a provider token.
+#[derive(Clone)]
 pub struct StreamRequest {
     pub provider: &'static str,
     pub url: Url,
@@ -39,6 +40,7 @@ struct Context<'a> {
     filmix_base: Option<&'a str>,
     filmix_device: &'a str,
     titles: Option<&'a [String]>,
+    video: Option<&'a runtime::Cache<256>>,
     now_ms: i64,
     partial: &'a (dyn Fn(Value) + Sync),
 }

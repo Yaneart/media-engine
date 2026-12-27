@@ -3,7 +3,7 @@ fn russian(lang: Option<&str>) -> bool {
     matches!(lang, None | Some("ru" | "ru-RU"))
 }
 impl SearchQuery {
-    fn validate(&mut self) -> Result<(), Error> {
+    pub(crate) fn validate(&mut self) -> Result<(), Error> {
         for s in [&mut self.title, &mut self.genre] {
             *s = s
                 .take()
@@ -98,8 +98,19 @@ where
     F: FnMut(IdentityRequest) -> R,
     R: Future<Output = Result<Vec<u8>, Error>>,
 {
-    async fn resolve(&mut self, kind: MediaType, ids: &ExternalIds) -> Result<Resolution, Error> {
-        resolve_identity(kind, &json!(ids), &self.identity_sources, &mut self.fetch).await
+    pub(crate) async fn resolve(
+        &mut self,
+        kind: MediaType,
+        ids: &ExternalIds,
+    ) -> Result<Resolution, Error> {
+        crate::identity::resolve(
+            kind,
+            &json!(ids),
+            &self.identity_sources,
+            &mut self.fetch,
+            self.engine.as_ref(),
+        )
+        .await
     }
     async fn lookup(
         &mut self,
@@ -124,24 +135,19 @@ where
         }
         Ok(result)
     }
-    pub async fn details(
+    pub(crate) async fn prepare_details(
         &mut self,
         mut q: DetailsQuery,
-    ) -> Result<MetadataResponse<Option<Metadata>>, Error> {
+    ) -> Result<(DetailsQuery, Vec<Resolution>), Error> {
         if !russian(q.language.as_deref()) || !valid_ids(&q.ids) {
             return Err(Error::InvalidQuery);
         }
-        let mut out = MetadataResponse::new(None);
-        let primary = |q: &DetailsQuery, providers: &[MetadataProvider]| {
-            providers
-                .iter()
-                .any(|p| p.primary() && p.supports(q.r#type, &q.ids))
-        };
-        if !primary(&q, &self.providers) && !self.identity_sources.is_empty() {
+        let mut identities = vec![];
+        if !q.primary(&self.providers) && !self.identity_sources.is_empty() {
             if let Some(kind) = q.r#type {
                 let resolution = self.resolve(kind, &q.ids).await?;
                 q.ids = resolution.ids.clone();
-                out.identities.push(resolution)
+                identities.push(resolution)
             } else {
                 let kinds: &[_] = if [Shikimori, AniList, MyAnimeList]
                     .iter()
@@ -152,22 +158,71 @@ where
                     &[Movie, Series, Anime]
                 };
                 for &kind in kinds {
-                    out.identities.push(self.resolve(kind, &q.ids).await?)
+                    identities.push(self.resolve(kind, &q.ids).await?)
                 }
-                if let Some(found) = unique_identity(&out.identities) {
+                if let Some(found) = unique_identity(&identities) {
                     q.r#type = Some(found.r#type);
                     q.ids = found.ids.clone()
                 }
             }
         }
-        let routed = primary(&q, &self.providers);
+        Ok((q, identities))
+    }
+    pub async fn details(
+        &mut self,
+        q: DetailsQuery,
+    ) -> Result<MetadataResponse<Option<Metadata>>, Error> {
+        let (q, mut identities) = self.prepare_details(q).await?;
+        let mut response = self.resolved_details(q).await?;
+        identities.append(&mut response.identities);
+        response.identities = identities;
+        Ok(response)
+    }
+    pub(crate) async fn resolved_details(
+        &mut self,
+        q: DetailsQuery,
+    ) -> Result<MetadataResponse<Option<Metadata>>, Error> {
+        let mut out = MetadataResponse::new(None);
+        let routed = q.primary(&self.providers);
         let mut rows = vec![];
         let mut selected_primary = false;
+        let mut budget = runtime::Budget::new(self.engine.as_ref());
+        let start = tokio::time::Instant::now();
+        let mut fallback = None;
         for p in self.providers.clone() {
             if !p.supports(q.r#type, &q.ids) {
                 continue;
             }
-            let Some(result) = out.record(p, self.lookup(p, q.r#type, &q.ids).await)? else {
+            let cap = if routed && self.engine.is_some() {
+                use std::time::Duration;
+                if p.primary() {
+                    Some(start + Duration::from_secs(2))
+                } else {
+                    let now = tokio::time::Instant::now();
+                    let end = *fallback.get_or_insert(
+                        (now + Duration::from_millis(3500)).min(start + Duration::from_secs(6)),
+                    );
+                    if now >= end {
+                        break;
+                    }
+                    Some(end)
+                }
+            } else {
+                None
+            };
+            let mut result = budget
+                .run(p.name(), cap, self.lookup(p, q.r#type, &q.ids))
+                .await;
+            if p.primary()
+                && cap.is_some_and(|d| tokio::time::Instant::now() < d)
+                && matches!(&result,Err(Error::Providers(e)) if e.iter().any(|f|f.retryable))
+            {
+                out.record(p, result)?;
+                result = budget
+                    .run(p.name(), cap, self.lookup(p, q.r#type, &q.ids))
+                    .await;
+            }
+            let Some(result) = out.record(p, result)? else {
                 continue;
             };
             out.counts.insert(p.name(), usize::from(result.is_some()));
@@ -249,13 +304,53 @@ where
     }
     async fn collect(
         &mut self,
+        budget: &mut runtime::Budget,
         providers: &[MetadataProvider],
         q: &SearchQuery,
         rows: &mut Vec<Row>,
         out: &mut MetadataResponse<Vec<Metadata>>,
     ) -> Result<(), Error> {
-        for &p in providers {
-            if let Some(found) = out.record(p, self.discover(p, q).await)? {
+        let first = out.providers.requested.is_empty();
+        let mut attempts = if let Some(engine) = &self.engine {
+            let limits = engine.limits();
+            futures_util::future::try_join_all(providers.iter().map(|&p| {
+                let until = budget.until(p.name(), None);
+                let limits = &limits;
+                async move {
+                    let result = limits
+                        .call(p.name(), until, engine.client().discover(p, q))
+                        .await;
+                    runtime::outcome(result).map(|v| (p, v))
+                }
+            }))
+            .await?
+        } else {
+            let mut attempts = vec![];
+            for &p in providers {
+                let result = self.discover(p, q).await;
+                if result.as_ref().is_err_and(|e| *e == Error::Cancelled) {
+                    return Err(Error::Cancelled);
+                }
+                attempts.push((p, result));
+            }
+            attempts
+        };
+        if first
+            && self.engine.is_some()
+            && attempts
+                .iter()
+                .all(|(_, r)| matches!(r, Err(Error::Providers(_))))
+        {
+            for (p, result) in &mut attempts {
+                if matches!(result,Err(Error::Providers(e)) if e.iter().any(|f|f.retryable))
+                    && tokio::time::Instant::now() < budget.until(p.name(), None)
+                {
+                    *result = budget.run(p.name(), None, self.discover(*p, q)).await;
+                }
+            }
+        }
+        for (p, result) in attempts {
+            if let Some(found) = out.record(p, result)? {
                 out.counts.insert(p.name(), found.len());
                 for r in found {
                     if !rows
@@ -271,6 +366,7 @@ where
     }
     async fn enrich(
         &mut self,
+        budget: &mut runtime::Budget,
         item: &mut Metadata,
         routed: bool,
         fallback: bool,
@@ -290,9 +386,15 @@ where
             {
                 continue;
             }
-            if let Some(row) =
-                optional(self.lookup(p, Some(item.item.r#type), &item.item.ids).await)?
-                && compatible(&item.item.ids, &row.candidate.ids)
+            if let Some(row) = optional(
+                budget
+                    .run(
+                        p.name(),
+                        None,
+                        self.lookup(p, Some(item.item.r#type), &item.item.ids),
+                    )
+                    .await,
+            )? && compatible(&item.item.ids, &row.candidate.ids)
             {
                 item.sources.push(row.source());
                 for (k, v) in row.candidate.ids {
@@ -353,7 +455,9 @@ where
                 }
             });
         let mut rows = vec![];
-        self.collect(&primary, &q, &mut rows, &mut out).await?;
+        let mut budget = runtime::Budget::new(self.engine.as_ref());
+        self.collect(&mut budget, &primary, &q, &mut rows, &mut out)
+            .await?;
         let broader = q.broader();
         let mut ranked = rank(&rows, &q, &mut vec![]);
         if let Some(b) = &broader
@@ -365,12 +469,14 @@ where
                     })
             })
         {
-            self.collect(&primary, b, &mut rows, &mut out).await?;
+            self.collect(&mut budget, &primary, b, &mut rows, &mut out)
+                .await?;
             ranked = rank(&rows, &q, &mut vec![])
         }
         let used = ranked.is_empty() && !fallback.is_empty();
         if used {
             self.collect(
+                &mut budget,
                 &fallback,
                 broader.as_ref().unwrap_or(&q),
                 &mut rows,
@@ -400,7 +506,7 @@ where
         }
         let mut ranked = rank(&rows, &q, &mut out.warnings);
         for item in ranked.iter_mut().take(q.limit.unwrap_or(6).min(6)) {
-            self.enrich(item, routed, used, &out.providers.failed)
+            self.enrich(&mut budget, item, routed, used, &out.providers.failed)
                 .await?
         }
         out.data = ranked

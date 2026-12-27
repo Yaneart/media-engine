@@ -140,7 +140,7 @@ pub(super) struct Plan {
     pub degraded: bool,
 }
 impl StreamQuery {
-    fn validate(&mut self) -> Result<(), Error> {
+    pub(crate) fn validate(&mut self) -> Result<(), Error> {
         self.title = self
             .title
             .take()
@@ -187,13 +187,7 @@ impl StreamQuery {
             && self.absolute_episode_number.is_some();
         let mut degraded = false;
         if verify || !missing(&providers, &self).is_empty() {
-            let r = resolve_identity(
-                self.r#type,
-                &json!(self.ids),
-                &metadata.identity_sources,
-                &mut metadata.fetch,
-            )
-            .await?;
+            let r = metadata.resolve(self.r#type, &self.ids).await?;
             self.ids = r.ids;
             if verify {
                 degraded = !r.diagnostics.is_empty() || self.ids.is_empty();

@@ -21,14 +21,14 @@ pub struct RelatedResponse {
     pub meta: Meta,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Relation {
     pub kind: String,
     pub item: RelatedItem,
     pub sources: Vec<Source>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RelatedItem {
     pub id: String,

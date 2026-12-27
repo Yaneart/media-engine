@@ -43,7 +43,7 @@ impl MetadataProvider {
             Wiki => "wikidata",
         }
     }
-    fn primary(self) -> bool {
+    pub(crate) fn primary(self) -> bool {
         matches!(self, Official | Graphql)
     }
     fn types(self) -> &'static [MediaType] {
@@ -101,17 +101,30 @@ pub struct DetailsQuery {
     pub language: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct MetadataResponse<T> {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cached: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub stale: bool,
     pub data: T,
     pub providers: Providers,
     pub counts: BTreeMap<&'static str, usize>,
     pub identities: Vec<Resolution>,
     pub warnings: Vec<Value>,
 }
+impl DetailsQuery {
+    pub(crate) fn primary(&self, providers: &[MetadataProvider]) -> bool {
+        providers
+            .iter()
+            .any(|p| p.primary() && p.supports(self.r#type, &self.ids))
+    }
+}
 impl<T> MetadataResponse<T> {
     fn new(data: T) -> Self {
         Self {
+            cached: false,
+            stale: false,
             data,
             providers: Providers {
                 requested: vec![],
@@ -155,6 +168,7 @@ impl<T> MetadataResponse<T> {
 }
 
 pub struct MetadataClient<F> {
+    pub(crate) engine: Option<Engine>,
     pub fetch: F,
     pub providers: Vec<MetadataProvider>,
     pub identity_sources: Vec<IdentitySource>,
@@ -168,6 +182,7 @@ where
 {
     pub fn new(fetch: F) -> Self {
         Self {
+            engine: None,
             fetch,
             providers: METADATA_PROVIDERS.to_vec(),
             identity_sources: IDENTITY_SOURCES.to_vec(),
