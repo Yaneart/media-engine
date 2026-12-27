@@ -160,7 +160,7 @@ enrichment, details, sequel, season mapping, and both availability APIs in two
 completion orders. Streaming doubles finish at logical times 10/20/30 ms with
 one failure between successes. The first option follows completion, final order
 follows registration. After failure the visible options repeat but pending providers
-change. Check that distinction in ME01-05. AniList receives the same POST twice
+change. ME01-05 preserves both snapshots. AniList receives the same POST twice
 while IDs expand. Investigate reuse in ME01-03 before copying the extra request.
 
 This is a starting sample. Extend it for conflicts, remaining adapters, configured
@@ -319,3 +319,56 @@ Retry policy, scheduling, elapsed time, shared cache, recovery and cancellation
 under load belong to ME01-06. This matrix does not establish parity on every
 upstream payload, locale collation tie or combination of enrichment providers.
 B04 owns HTTP DTOs, host fallback, diagnostics and the actual switch.
+
+## ME01-05. Playback sources
+
+Both yaneMedia modes use the same ten adapters in the registration table above.
+[Playback](../rust/src/playback/engine.rs) accepts a host clock in Unix milliseconds,
+a playback user agent, verified AniLiberty aliases and a transport. Pass a
+[StreamQuery](../rust/src/playback/query.rs) and the ME01-04 metadata client
+to `availability` for the merged JSON value or to `progressively` with a callback
+for complete JSON frames. Keep the callback short. The host owns the runtime,
+SSE, cancellation, cached iframe fallback and mediaRef. It also chooses which
+release suffixes, split parts and alternate titles are safe to try in B04.
+For AniLiberty, `anime_titles: None` uses the original title. An explicit list
+replaces the entire search order so a later part can skip the unqualified
+franchise title. The query takes the nested IDs used by MediaService. SDK-only provider filters,
+top-level ID shortcuts and locale controls are outside this consumer contract.
+
+- Configure synthetic or operator-supplied keys through StreamingConfig. Blank
+  keys disable the corresponding providers. Set `allow_public_embed_tokens`
+  only for approved Alloha, Mirage and VeoVeo tokens. Filmix requires a host
+  device ID of 16 hex digits and HTTPS or explicit `allow_filmix_http`.
+- StreamRequest contains sensitive URLs. The host must bound responses, check
+  DNS, redirects and egress, and supply a sanitized single-provider failure on
+  errors. Return parsed JSON, a string for VeoVeo iframe HTML, or a non-null
+  success marker for the Aderom embed. Return null for optional_404 misses.
+  For manifest probes close the body and return the final url and contentType.
+  Never log raw requests. The engine checks output URLs and catalog coordinates.
+- Identity expansion uses ME01-03. Anime episodes require external confirmation
+  before using cinema IDs. For other missing IDs, a title search can add a
+  unique candidate ID if existing IDs agree and a shared ID or title and year
+  match. This path uses the ME01-04 title search and checks IDs after retrieval.
+- Providers run concurrently. VideoHUB resolves up to four entries at once
+  and emits playable results before completion. Options follow registration
+  and playlist order. Equal player kind, access and episode share a target
+  with all attributions. A failed provider can change pendingProviders and
+  diagnostics while leaving options unchanged. Keep that frame. All providers
+  failing yields an ordered error. No matching provider is a successful empty
+  lookup with identity degradation where appropriate.
+- [VeoVeo regression](../scripts/rust-embeds.mjs) preserves the TS HLS result
+  for a matching Kinopoisk ID and conflicting IMDb ID. The iframe rejects
+  this title. Rust rejects it in both paths before querying episodes, avoiding
+  playback of a different work. A missing secondary ID remains acceptable.
+
+From rust/ with Node 26 and built TS packages run
+`cargo test --locked --offline --lib --test playback -- --include-ignored`.
+The [adapter tests](../rust/src/playback/tests.rs) replay 77 synthetic cases
+from [anime](../scripts/rust-anime.mjs), [direct](../scripts/rust-direct.mjs)
+and [embed and HLS](../scripts/rust-embeds.mjs) fixtures. The
+[engine comparison](../scripts/rust-playback.mjs) runs Collaps, Alloha and
+VideoHUB in two completion orders and compares both ordinary results and all
+eight progressive frames. No external service or credential is required.
+VeoVeo probes run sequentially within a provider. Expiry uses the provider
+start time. Scheduling, timeout budgets, cache, retries and cancellation under
+load remain in ME01-06. No live playback or browser checks were performed.
