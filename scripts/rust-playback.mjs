@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mock } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { MediaEngine } from "../packages/core/dist/index.js";
@@ -75,4 +76,40 @@ for (const order of [
   cases.push({ order, ordinary, frames });
 }
 assert.deepEqual(cases[0].ordinary, cases[1].ordinary);
+// ME01-01 used three provider doubles. Compare their completion events with
+// the registered adapters, then let Rust check the entire adapter trace.
+const { operations } = JSON.parse(readFileSync("docs/rust-baseline.json", "utf8"));
+const role = (name) => ({ [embed]: "embed", [failed]: "failed", [direct]: "direct" })[name] ?? name;
+function outcome({ options, meta: { providers }, state }) {
+  return {
+    kinds: options.map((o) => o.player.kind),
+    requested: providers.requested.map(role),
+    successful: providers.successful.map(role),
+    failures: providers.failed.map((e) => [role(e.provider), e.retryable]),
+    status: state?.status,
+  };
+}
+function snapshot({ state, availability, pendingProviders }) {
+  return { state, pending: pendingProviders.map(role), ...outcome(availability) };
+}
+const playback = operations.slice(5);
+assert.equal(playback.length, 4);
+for (const op of playback) {
+  const { ordinary, frames } = cases.find((c) => c.order.map(role).join() === op.order.join());
+  if (op.operation === "getAvailability") {
+    assert.deepEqual(outcome(ordinary), outcome(op.result));
+    continue;
+  }
+  assert.equal(op.operation, "getAvailabilityProgressively");
+  // VideoHUB also emits a source while still pending, before it finishes.
+  const completed = frames.filter(
+    (f) =>
+      !(
+        f.pendingProviders.includes(direct) &&
+        f.availability.meta.providers.successful.includes(direct)
+      ),
+  );
+  assert.equal(frames.length, completed.length + 1);
+  assert.deepEqual(completed.map(snapshot), [...op.snapshots, op.result].map(snapshot));
+}
 console.log(JSON.stringify({ key, input, payloads, cases }));

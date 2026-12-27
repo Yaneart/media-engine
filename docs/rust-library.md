@@ -1,14 +1,14 @@
 # ME01. Rust library for yaneMedia
 
-Proposed scope after the editorial catalog migration. The reference is
+[B04 dependency and checks](#me01-07-cargo-consumer). The reference is
 [core](../packages/core/src/index.ts) and [providers](../packages/providers/src/index.ts)
 at version 2.0.1, repository revision `a57a291`. The TypeScript packages remain available
 to the SDK, API and existing applications.
 
 ## Library boundary
 
-The Cargo library will resolve external identities, normalize and merge provider responses,
-map anime releases to canonical seasons, and expose search, details, related titles and
+The Cargo library resolves external identities, normalizes and merges provider responses,
+maps anime releases to canonical seasons, and exposes search, details, related titles and
 availability. Consumers need both final availability and a cancellable stream of snapshots.
 The host supplies provider configuration, credentials and network policy.
 
@@ -161,7 +161,7 @@ completion orders. Streaming doubles finish at logical times 10/20/30 ms with
 one failure between successes. The first option follows completion, final order
 follows registration. After failure the visible options repeat but pending providers
 change. ME01-05 preserves both snapshots. AniList receives the same POST twice
-while IDs expand. Investigate reuse in ME01-03 before copying the extra request.
+while IDs expand. ME01-03 reuses the first successful response.
 
 This is a starting sample. Extend it for conflicts, remaining adapters, configured
 and missing credentials, cache, real deadlines and cancellation in ME01-02–06.
@@ -451,3 +451,54 @@ RSS including runtime and harness, Rust debug build with symbols disabled.
 
 These measurements describe synthetic local scheduling. They exclude TLS,
 external providers, host fallback, SSE and real player startup. Repeat in B04.
+
+## ME01-07 Cargo consumer
+
+For yaneMedia B04 pin the library source in both Home and Public. The version
+alone cannot identify a private, unpublished build. Use a checkout or mirror
+that contains this commit. The host must retain its own Cargo.lock and review
+any changes from the [tested resolution](../rust/Cargo.lock).
+
+```toml
+[dependencies]
+media-engine = { git = "https://github.com/Yaneart/media-engine.git", rev = "3c8ccd863bbde1faf9d68f953834073d466271fd", version = "=0.1.0" }
+```
+
+The [manifest](../rust/Cargo.toml) uses edition 2024, futures-util, serde,
+serde_json with preserve_order, time, tokio, unicode-normalization and url.
+Lock SHA-256: `d6d81f19bfe9791294bae89ae0aea0f94050d67dc059bb00abd5d29a9eaf164b`.
+Tested locally on Linux with Rust/Cargo 1.101.0 and Node 26.15.1. From the
+repository root with built 2.0.1 packages as in [offline comparison](#offline-comparison)
+and the locked crates cached (prepare with `cargo fetch --locked --manifest-path rust/Cargo.toml`):
+
+```sh
+./scripts/rust-consumer.sh
+```
+
+The [runner](../scripts/rust-consumer.sh) exports the pinned Rust sources and
+reference from local Git into a temporary directory, builds the library without
+dev features, then runs the public API tests in a fresh path consumer with an
+empty initial target. The consumer adds serde_json, tokio and url for tests.
+Cargo runs offline and the Node references run with read-only permissions and
+no network. No remote Git fetch, Axum, PostgreSQL or live provider is tested.
+
+- AniList matches the evidence with one successful POST. Shikimori compares
+  projected card and detail fields and full relations. The season fixture checks
+  both offsets for releases 6 + 6 + 12 mapped onto seasons 12 + 12.
+- The Rust API registers concrete adapters. The four TS double scenarios use
+  anime by title, while [the adapter comparison](../scripts/rust-playback.mjs)
+  uses a movie with Kinopoisk ID. Compare option kinds, provider roles, failures
+  and retryability, pending lists and final status at each completion. Alloha
+  rejects a credential instead of a generic failure, and the Collaps embed has
+  unknown validation. VideoHUB emits one additional partial frame per order.
+  Rust matches the complete concrete TS responses, including both extra frames,
+  exact errors and the repeated options after failure. The doubles' clock,
+  credentials and URLs are fixture-specific.
+- Keep the identity, pagination, playback and expiry corrections documented
+  above. The host still owns HTTP policy, release selection, public DTOs, SSE,
+  catalog writes and browser playback. See ME01-06 for synthetic measurements.
+
+Keep the existing NestJS build with both TS packages for rollback. During the
+B04 rehearsal stop Rust admissions and background work, drain or cancel streams,
+then restore routing and single ownership of jobs to NestJS. Verify old and new
+links, published files and database state. Routing alone cannot undo writes.

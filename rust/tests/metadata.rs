@@ -305,10 +305,11 @@ async fn baseline() {
         .search(from_value(ops[1]["input"].clone()).unwrap())
         .await
         .unwrap();
-    assert_eq!(
-        media(&json!(search.data[0]), false),
-        media(&ops[1]["result"]["results"][0]["item"], false)
-    );
+    let results = ops[1]["result"]["results"].as_array().unwrap();
+    assert_eq!(search.data.len(), results.len());
+    for (item, expected) in search.data.iter().zip(results) {
+        assert_eq!(media(&json!(item), false), media(&expected["item"], false));
+    }
     let details = engine
         .details(from_value(ops[2]["input"].clone()).unwrap())
         .await
@@ -322,6 +323,15 @@ async fn baseline() {
         .await
         .unwrap();
     assert_eq!(json!(related.data), ops[3]["result"]["relations"]);
+
+    let counts = |i: usize| from_value::<Vec<u32>>(ops[4]["input"][i].clone()).unwrap();
+    assert_eq!(
+        json!(map_anime_releases_to_canonical_seasons(
+            &counts(0),
+            &counts(1)
+        )),
+        ops[4]["result"]
+    );
 }
 
 #[tokio::test]
