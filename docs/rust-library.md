@@ -206,3 +206,62 @@ This slice excludes poster and rating enrichment unused by the season chain.
 It does not implement general ID resolution, multiple providers, production HTTP,
 debug timing per provider, caching or deadlines. Extend coverage in ME01-03–06
 before integration. The TS packages remain unchanged.
+
+## ME01-03 identity and merge
+
+Both yaneMedia modes pass provider IDs to the same engine before search enrichment,
+details and playback. The host checks catalog type and year, strips redundant MAL
+when opening an exact Shikimori release, and limits registry IDs for episodic anime.
+Public routes, work keys, registry aliases and their persistence stay with the host.
+The process-local TS canonical index and unregistered KinoBD source are unused.
+
+- [resolve_identity](../rust/src/identity/mod.rs) accepts the SDK namespace spelling
+  (including `aniList`, `myAnimeList`, `worldArt`, `tvdb`, `wikidata`).
+  [Adapters](../rust/src/identity/adapters.rs) convert wire names such as
+  `idMal`, `myanimelist_id`, `worldart_id` and Wikidata properties. Use
+  `IDENTITY_SOURCES` for the host order. A record must echo the lookup ID.
+  A contradiction with an initial ID excludes the whole record. Disagreement
+  about a new ID excludes that namespace. Evidence records the source and anchor.
+  `confirmed` distinguishes external confirmation from an input alone. When type
+  is missing use `unique_identity` on the confirmed candidates (anime only for
+  anime IDs, otherwise movie, series and anime). Preserve input on ambiguity.
+- [merge_search and merge_details](../rust/src/merge.rs) operate on canonical
+  provider candidates. IMDb, TMDB, Kinopoisk, Shikimori and MAL are strong.
+  A shared strong ID takes precedence over another conflicting ID with a warning.
+  Otherwise grouping requires common normalized titles, same year and compatible
+  type. Anime and series can share a title group and keep anime semantics.
+  Details reject a year gap over one, independently of the site's stricter
+  catalog check. The first prioritized provider supplies the ID and year when
+  present. Russian titles use query matches in search and independent provider
+  support in details. Members and field origins remain available to the caller.
+  The host uses Russian or no language. Ranking, other metadata, search windows
+  and provider orchestration belong to ME01-04, playback to ME01-05.
+- The transport accepts JSON, sends a JSON POST when a body is supplied and
+  enforces the request byte limit. Lookups currently run sequentially against a
+  snapshot per pass (three passes, twelve adapter calls). Failures can retry after
+  ID expansion. Concurrent scheduling, deadlines, cross-request caching and
+  cancellation under load remain for ME01-06.
+
+From the crate directory, with Node 26 and both TS packages built, run
+`cargo test --locked --offline --test identity --test related -- --include-ignored`.
+The opt-in comparison runs [the TS reference](../scripts/rust-identity.mjs)
+with network access disabled and replays the same responses. It checks request
+URLs and bodies, ID evidence, provider order within groups, identity fields and
+warnings before ranking. Repeated adjacent diagnostics count once, as the engine
+deduplicates warnings. The original ME01-01 snapshot is unchanged.
+
+Intentional differences covered by [regressions](../rust/tests/identity.rs):
+
+- AniList 202 adds MAL 101. TS posts the same query twice because its key includes
+  all IDs. Reuse successful responses within one resolution, including Shikimori
+  when the same numeric path serves a different anchor. Recheck the anchor and
+  preserve both pieces of evidence. A changed GraphQL variable requires a new call.
+- With TMDB 42, no ID, then TMDB 43 at equal title and year, TS hides a distinct
+  work by joining through the middle row. Check every member for conflicts on
+  title-only joins. Keep the two works separate.
+- When Aderom contradicts the MAL link used to discover AniList 202, TS can
+  confirm 202 from itself on the last pass. Rebuild from reachable anchors and
+  drop orphaned evidence before another lookup or registration.
+- Two identical Cinemeta rows can outvote a higher-priority TMDB title in TS.
+  Count each provider once per normalized Russian title while retaining member
+  attribution. The tie then goes to TMDB.

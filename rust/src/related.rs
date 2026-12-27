@@ -1,14 +1,10 @@
-use crate::{Error, ExternalIds, Failure, FailureCode, Meta, Namespace, Providers, Source};
+use crate::{
+    Error, ExternalIds, Failure, FailureCode, MediaType, Meta, Namespace, Providers, Source,
+};
 use serde::{Deserialize, Serialize};
 use std::future::Future;
 
 const PROVIDER: &str = "shikimori";
-
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum MediaType {
-    Anime,
-}
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct RelatedQuery {
@@ -166,7 +162,8 @@ where
         .ids
         .get(&Namespace::Shikimori)
         .ok_or(Error::InvalidQuery)?;
-    if query.language != "ru"
+    if query.r#type != MediaType::Anime
+        || query.language != "ru"
         || query.limit > 100
         || id.is_empty()
         || !id.bytes().all(|b| b.is_ascii_digit())

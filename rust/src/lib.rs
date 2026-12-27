@@ -11,6 +11,8 @@ pub enum Namespace {
     Imdb,
     Tmdb,
     Kinopoisk,
+    Tvdb,
+    Wikidata,
     Shikimori,
     MyAnimeList,
     AniList,
@@ -70,3 +72,16 @@ pub struct Meta {
     pub stale: Option<bool>,
     pub took_ms: u64,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MediaType {
+    Movie,
+    Series,
+    Anime,
+}
+
+mod identity;
+mod merge;
+pub use identity::*;
+pub use merge::*;
