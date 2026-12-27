@@ -14,6 +14,7 @@ This folder contains the details that would only make the main README harder to 
 ## More details / Остальные материалы
 
 - [Architecture](architecture.md) — packages and request flow;
+- [Rust library proposal](rust-library.md) — scope and compatibility checks for yaneMedia.
 - [Data model](data-model.md) — normalized media, player, and torrent types;
 - [Quality gates](quality-gates.md) — tests, checks, and live smoke policy;
 - [Original torrent streaming decision](decisions/0001-original-torrent-streaming.md) — security and

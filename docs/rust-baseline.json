@@ -1,0 +1,1127 @@
+{
+  "revision": "a57a291",
+  "core": "2.0.1",
+  "providers": "2.0.1",
+  "clock": "2026-01-01T00:00:00.000Z",
+  "responses": {
+    "graphql.anilist.co/": {
+      "data": {
+        "Media": {
+          "id": 202,
+          "idMal": 101
+        }
+      }
+    },
+    "shikimori.one/api/animes": [
+      {
+        "id": 101,
+        "name": "Orbit",
+        "russian": "Орбита",
+        "kind": "tv",
+        "episodes": 12,
+        "aired_on": "2025-01-01"
+      }
+    ],
+    "shikimori.one/api/graphql": {
+      "data": {
+        "animes": [
+          {
+            "id": "101",
+            "description": "Orbit",
+            "genres": []
+          }
+        ]
+      }
+    },
+    "shikimori.one/api/animes/101": {
+      "id": 101,
+      "name": "Orbit",
+      "russian": "Орбита",
+      "kind": "tv",
+      "episodes": 12,
+      "aired_on": "2025-01-01"
+    },
+    "shikimori.one/api/animes/101/roles": [],
+    "shikimori.one/api/animes/101/screenshots": [],
+    "shikimori.one/api/animes/101/related": [
+      {
+        "relation": "Sequel",
+        "anime": {
+          "id": 102,
+          "name": "Orbit II",
+          "russian": "Орбита II",
+          "kind": "tv",
+          "episodes": 12,
+          "aired_on": "2025-01-01"
+        }
+      }
+    ]
+  },
+  "operations": [
+    {
+      "operation": "resolve",
+      "input": [
+        "anime",
+        {
+          "aniList": "202"
+        }
+      ],
+      "calls": [
+        {
+          "route": "graphql.anilist.co/",
+          "params": "",
+          "method": "POST",
+          "body": {
+            "query": "query ($id: Int, $idMal: Int) { Media(id: $id, idMal: $idMal, type: ANIME) { id idMal } }",
+            "variables": {
+              "id": 202
+            }
+          }
+        },
+        {
+          "route": "graphql.anilist.co/",
+          "params": "",
+          "method": "POST",
+          "body": {
+            "query": "query ($id: Int, $idMal: Int) { Media(id: $id, idMal: $idMal, type: ANIME) { id idMal } }",
+            "variables": {
+              "id": 202
+            }
+          }
+        }
+      ],
+      "result": {
+        "type": "anime",
+        "ids": {
+          "aniList": "202",
+          "myAnimeList": "101"
+        },
+        "provenance": [
+          {
+            "namespace": "aniList",
+            "value": "202",
+            "source": "initial"
+          },
+          {
+            "namespace": "aniList",
+            "value": "202",
+            "source": "anilist-identity",
+            "matched": {
+              "namespace": "aniList",
+              "value": "202"
+            }
+          },
+          {
+            "namespace": "myAnimeList",
+            "value": "101",
+            "source": "anilist-identity",
+            "matched": {
+              "namespace": "aniList",
+              "value": "202"
+            }
+          }
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "operation": "search",
+      "input": {
+        "type": "anime",
+        "language": "ru",
+        "title": "Orbit"
+      },
+      "calls": [
+        {
+          "route": "shikimori.one/api/animes",
+          "params": "?search=Orbit&page=1&limit=20&order=popularity&kind=tv%2Cmovie%2Cova%2Cona%2Cspecial%2Cmusic&censored=false",
+          "method": "GET"
+        },
+        {
+          "route": "shikimori.one/api/graphql",
+          "params": "",
+          "method": "POST",
+          "body": {
+            "query": "query ($ids: String!) { animes(ids: $ids, limit: 50) { id description genres { id name russian } } }",
+            "variables": {
+              "ids": "101"
+            }
+          }
+        }
+      ],
+      "result": {
+        "query": {
+          "title": "Orbit",
+          "type": "anime",
+          "language": "ru"
+        },
+        "results": [
+          {
+            "item": {
+              "id": "shikimori:anime:101",
+              "type": "anime",
+              "title": "Орбита",
+              "originalTitle": "Orbit",
+              "alternativeTitles": ["Orbit"],
+              "year": 2025,
+              "releaseDate": "2025-01-01",
+              "description": "Orbit",
+              "ids": {
+                "shikimori": "101"
+              }
+            },
+            "score": 0.767080745341615,
+            "sources": [
+              {
+                "provider": "shikimori",
+                "ids": {
+                  "shikimori": "101"
+                },
+                "url": "https://shikimori.one/animes/101"
+              }
+            ]
+          }
+        ],
+        "meta": {
+          "providers": {
+            "requested": ["shikimori"],
+            "successful": ["shikimori"],
+            "failed": []
+          },
+          "cached": false,
+          "tookMs": 0
+        }
+      }
+    },
+    {
+      "operation": "getDetails",
+      "input": {
+        "type": "anime",
+        "language": "ru",
+        "ids": {
+          "shikimori": "101"
+        }
+      },
+      "calls": [
+        {
+          "route": "shikimori.one/api/animes/101",
+          "params": "",
+          "method": "GET"
+        },
+        {
+          "route": "shikimori.one/api/animes/101/roles",
+          "params": "",
+          "method": "GET"
+        },
+        {
+          "route": "shikimori.one/api/animes/101/screenshots",
+          "params": "",
+          "method": "GET"
+        }
+      ],
+      "result": {
+        "query": {
+          "ids": {
+            "shikimori": "101"
+          },
+          "type": "anime",
+          "language": "ru"
+        },
+        "details": {
+          "id": "shikimori:anime:101",
+          "type": "anime",
+          "title": "Орбита",
+          "originalTitle": "Orbit",
+          "alternativeTitles": ["Orbit"],
+          "year": 2025,
+          "releaseDate": "2025-01-01",
+          "ids": {
+            "shikimori": "101"
+          },
+          "countries": ["JP"],
+          "languages": ["ja"],
+          "sourceProviders": [
+            {
+              "provider": "shikimori",
+              "ids": {
+                "shikimori": "101"
+              },
+              "url": "https://shikimori.one/animes/101"
+            }
+          ],
+          "animeKind": "tv",
+          "episodes": [
+            {
+              "episodeNumber": 1,
+              "absoluteNumber": 1
+            },
+            {
+              "episodeNumber": 2,
+              "absoluteNumber": 2
+            },
+            {
+              "episodeNumber": 3,
+              "absoluteNumber": 3
+            },
+            {
+              "episodeNumber": 4,
+              "absoluteNumber": 4
+            },
+            {
+              "episodeNumber": 5,
+              "absoluteNumber": 5
+            },
+            {
+              "episodeNumber": 6,
+              "absoluteNumber": 6
+            },
+            {
+              "episodeNumber": 7,
+              "absoluteNumber": 7
+            },
+            {
+              "episodeNumber": 8,
+              "absoluteNumber": 8
+            },
+            {
+              "episodeNumber": 9,
+              "absoluteNumber": 9
+            },
+            {
+              "episodeNumber": 10,
+              "absoluteNumber": 10
+            },
+            {
+              "episodeNumber": 11,
+              "absoluteNumber": 11
+            },
+            {
+              "episodeNumber": 12,
+              "absoluteNumber": 12
+            }
+          ],
+          "episodesCount": 12,
+          "airedOn": "2025-01-01"
+        },
+        "meta": {
+          "providers": {
+            "requested": ["shikimori"],
+            "successful": ["shikimori"],
+            "failed": []
+          },
+          "cached": false,
+          "tookMs": 0
+        }
+      }
+    },
+    {
+      "operation": "getRelatedMedia",
+      "input": {
+        "type": "anime",
+        "language": "ru",
+        "ids": {
+          "shikimori": "101"
+        },
+        "limit": 100
+      },
+      "calls": [
+        {
+          "route": "shikimori.one/api/animes/101/related",
+          "params": "",
+          "method": "GET"
+        }
+      ],
+      "result": {
+        "query": {
+          "ids": {
+            "shikimori": "101"
+          },
+          "type": "anime",
+          "language": "ru",
+          "limit": 100
+        },
+        "relations": [
+          {
+            "kind": "sequel",
+            "item": {
+              "id": "shikimori:anime:102",
+              "type": "anime",
+              "title": "Орбита II",
+              "originalTitle": "Orbit II",
+              "alternativeTitles": ["Orbit II"],
+              "year": 2025,
+              "releaseDate": "2025-01-01",
+              "ids": {
+                "shikimori": "102"
+              },
+              "animeKind": "tv",
+              "episodesCount": 12
+            },
+            "sources": [
+              {
+                "provider": "shikimori",
+                "ids": {
+                  "shikimori": "102"
+                },
+                "url": "https://shikimori.one/animes/102"
+              }
+            ]
+          }
+        ],
+        "meta": {
+          "providers": {
+            "requested": ["shikimori"],
+            "successful": ["shikimori"],
+            "failed": []
+          },
+          "cached": false,
+          "tookMs": 0
+        }
+      }
+    },
+    {
+      "operation": "mapAnimeReleasesToCanonicalSeasons",
+      "input": [
+        [6, 6, 12],
+        [12, 12]
+      ],
+      "calls": [],
+      "result": [
+        {
+          "releaseIndex": 0,
+          "canonicalSeasonNumber": 1,
+          "canonicalSeasonEpisodeOffset": 0,
+          "canonicalAbsoluteEpisodeOffset": 0
+        },
+        {
+          "releaseIndex": 1,
+          "canonicalSeasonNumber": 1,
+          "canonicalSeasonEpisodeOffset": 6,
+          "canonicalAbsoluteEpisodeOffset": 6
+        },
+        {
+          "releaseIndex": 2,
+          "canonicalSeasonNumber": 2,
+          "canonicalSeasonEpisodeOffset": 0,
+          "canonicalAbsoluteEpisodeOffset": 12
+        }
+      ]
+    },
+    {
+      "operation": "getAvailability",
+      "input": {
+        "type": "anime",
+        "title": "Orbit"
+      },
+      "order": ["direct", "failed", "embed"],
+      "events": [
+        {
+          "call": "embed",
+          "query": {
+            "type": "anime",
+            "title": "Orbit"
+          }
+        },
+        {
+          "call": "failed",
+          "query": {
+            "type": "anime",
+            "title": "Orbit"
+          }
+        },
+        {
+          "call": "direct",
+          "query": {
+            "type": "anime",
+            "title": "Orbit"
+          }
+        },
+        {
+          "finished": "direct",
+          "ms": 10
+        },
+        {
+          "finished": "failed",
+          "ms": 20
+        },
+        {
+          "finished": "embed",
+          "ms": 30
+        }
+      ],
+      "snapshots": [],
+      "result": {
+        "query": {
+          "type": "anime",
+          "title": "Orbit"
+        },
+        "item": {
+          "type": "anime",
+          "title": "Orbit"
+        },
+        "options": [
+          {
+            "id": "embed",
+            "provider": "embed",
+            "availability": "available",
+            "player": {
+              "kind": "embed",
+              "label": "embed"
+            },
+            "access": {
+              "url": "https://example.test/embed"
+            },
+            "attributions": [
+              {
+                "provider": "embed",
+                "optionId": "embed",
+                "availability": "available"
+              }
+            ]
+          },
+          {
+            "id": "direct",
+            "provider": "direct",
+            "availability": "available",
+            "player": {
+              "kind": "mp4",
+              "label": "direct"
+            },
+            "access": {
+              "url": "https://example.test/direct"
+            },
+            "attributions": [
+              {
+                "provider": "direct",
+                "optionId": "direct",
+                "availability": "available"
+              }
+            ]
+          }
+        ],
+        "sourceProviders": [
+          {
+            "provider": "embed"
+          },
+          {
+            "provider": "direct"
+          }
+        ],
+        "checkedAt": "2026-01-01T00:00:00.030Z",
+        "state": {
+          "status": "degraded",
+          "degradedBy": ["provider"]
+        },
+        "meta": {
+          "providers": {
+            "requested": ["embed", "failed", "direct"],
+            "successful": ["embed", "direct"],
+            "failed": [
+              {
+                "provider": "failed",
+                "code": "PROVIDER_ERROR",
+                "retryable": false,
+                "message": "Offline fixture"
+              }
+            ]
+          },
+          "cached": false,
+          "tookMs": 30
+        }
+      }
+    },
+    {
+      "operation": "getAvailabilityProgressively",
+      "input": {
+        "type": "anime",
+        "title": "Orbit"
+      },
+      "order": ["direct", "failed", "embed"],
+      "events": [
+        {
+          "call": "embed",
+          "query": {
+            "type": "anime",
+            "title": "Orbit"
+          }
+        },
+        {
+          "call": "failed",
+          "query": {
+            "type": "anime",
+            "title": "Orbit"
+          }
+        },
+        {
+          "call": "direct",
+          "query": {
+            "type": "anime",
+            "title": "Orbit"
+          }
+        },
+        {
+          "finished": "direct",
+          "ms": 10
+        },
+        {
+          "finished": "failed",
+          "ms": 20
+        },
+        {
+          "finished": "embed",
+          "ms": 30
+        }
+      ],
+      "snapshots": [
+        {
+          "availability": {
+            "query": {
+              "type": "anime",
+              "title": "Orbit"
+            },
+            "item": {
+              "type": "anime",
+              "title": "Orbit"
+            },
+            "options": [
+              {
+                "id": "direct",
+                "provider": "direct",
+                "availability": "available",
+                "player": {
+                  "kind": "mp4",
+                  "label": "direct"
+                },
+                "access": {
+                  "url": "https://example.test/direct"
+                },
+                "attributions": [
+                  {
+                    "provider": "direct",
+                    "optionId": "direct",
+                    "availability": "available"
+                  }
+                ]
+              }
+            ],
+            "sourceProviders": [
+              {
+                "provider": "direct"
+              }
+            ],
+            "checkedAt": "2026-01-01T00:00:00.010Z",
+            "meta": {
+              "providers": {
+                "requested": ["embed", "failed", "direct"],
+                "successful": ["direct"],
+                "failed": []
+              },
+              "cached": false,
+              "tookMs": 10
+            }
+          },
+          "state": "pending",
+          "pendingProviders": ["embed", "failed"]
+        },
+        {
+          "availability": {
+            "query": {
+              "type": "anime",
+              "title": "Orbit"
+            },
+            "item": {
+              "type": "anime",
+              "title": "Orbit"
+            },
+            "options": [
+              {
+                "id": "direct",
+                "provider": "direct",
+                "availability": "available",
+                "player": {
+                  "kind": "mp4",
+                  "label": "direct"
+                },
+                "access": {
+                  "url": "https://example.test/direct"
+                },
+                "attributions": [
+                  {
+                    "provider": "direct",
+                    "optionId": "direct",
+                    "availability": "available"
+                  }
+                ]
+              }
+            ],
+            "sourceProviders": [
+              {
+                "provider": "direct"
+              }
+            ],
+            "checkedAt": "2026-01-01T00:00:00.020Z",
+            "meta": {
+              "providers": {
+                "requested": ["embed", "failed", "direct"],
+                "successful": ["direct"],
+                "failed": [
+                  {
+                    "provider": "failed",
+                    "code": "PROVIDER_ERROR",
+                    "retryable": false,
+                    "message": "Offline fixture"
+                  }
+                ]
+              },
+              "cached": false,
+              "tookMs": 20
+            }
+          },
+          "state": "pending",
+          "pendingProviders": ["embed"]
+        }
+      ],
+      "result": {
+        "availability": {
+          "query": {
+            "type": "anime",
+            "title": "Orbit"
+          },
+          "item": {
+            "type": "anime",
+            "title": "Orbit"
+          },
+          "options": [
+            {
+              "id": "embed",
+              "provider": "embed",
+              "availability": "available",
+              "player": {
+                "kind": "embed",
+                "label": "embed"
+              },
+              "access": {
+                "url": "https://example.test/embed"
+              },
+              "attributions": [
+                {
+                  "provider": "embed",
+                  "optionId": "embed",
+                  "availability": "available"
+                }
+              ]
+            },
+            {
+              "id": "direct",
+              "provider": "direct",
+              "availability": "available",
+              "player": {
+                "kind": "mp4",
+                "label": "direct"
+              },
+              "access": {
+                "url": "https://example.test/direct"
+              },
+              "attributions": [
+                {
+                  "provider": "direct",
+                  "optionId": "direct",
+                  "availability": "available"
+                }
+              ]
+            }
+          ],
+          "sourceProviders": [
+            {
+              "provider": "embed"
+            },
+            {
+              "provider": "direct"
+            }
+          ],
+          "checkedAt": "2026-01-01T00:00:00.030Z",
+          "state": {
+            "status": "degraded",
+            "degradedBy": ["provider"]
+          },
+          "meta": {
+            "providers": {
+              "requested": ["embed", "failed", "direct"],
+              "successful": ["embed", "direct"],
+              "failed": [
+                {
+                  "provider": "failed",
+                  "code": "PROVIDER_ERROR",
+                  "retryable": false,
+                  "message": "Offline fixture"
+                }
+              ]
+            },
+            "cached": false,
+            "tookMs": 30
+          }
+        },
+        "state": "complete",
+        "pendingProviders": []
+      }
+    },
+    {
+      "operation": "getAvailability",
+      "input": {
+        "type": "anime",
+        "title": "Orbit"
+      },
+      "order": ["embed", "failed", "direct"],
+      "events": [
+        {
+          "call": "embed",
+          "query": {
+            "type": "anime",
+            "title": "Orbit"
+          }
+        },
+        {
+          "call": "failed",
+          "query": {
+            "type": "anime",
+            "title": "Orbit"
+          }
+        },
+        {
+          "call": "direct",
+          "query": {
+            "type": "anime",
+            "title": "Orbit"
+          }
+        },
+        {
+          "finished": "embed",
+          "ms": 10
+        },
+        {
+          "finished": "failed",
+          "ms": 20
+        },
+        {
+          "finished": "direct",
+          "ms": 30
+        }
+      ],
+      "snapshots": [],
+      "result": {
+        "query": {
+          "type": "anime",
+          "title": "Orbit"
+        },
+        "item": {
+          "type": "anime",
+          "title": "Orbit"
+        },
+        "options": [
+          {
+            "id": "embed",
+            "provider": "embed",
+            "availability": "available",
+            "player": {
+              "kind": "embed",
+              "label": "embed"
+            },
+            "access": {
+              "url": "https://example.test/embed"
+            },
+            "attributions": [
+              {
+                "provider": "embed",
+                "optionId": "embed",
+                "availability": "available"
+              }
+            ]
+          },
+          {
+            "id": "direct",
+            "provider": "direct",
+            "availability": "available",
+            "player": {
+              "kind": "mp4",
+              "label": "direct"
+            },
+            "access": {
+              "url": "https://example.test/direct"
+            },
+            "attributions": [
+              {
+                "provider": "direct",
+                "optionId": "direct",
+                "availability": "available"
+              }
+            ]
+          }
+        ],
+        "sourceProviders": [
+          {
+            "provider": "embed"
+          },
+          {
+            "provider": "direct"
+          }
+        ],
+        "checkedAt": "2026-01-01T00:00:00.030Z",
+        "state": {
+          "status": "degraded",
+          "degradedBy": ["provider"]
+        },
+        "meta": {
+          "providers": {
+            "requested": ["embed", "failed", "direct"],
+            "successful": ["embed", "direct"],
+            "failed": [
+              {
+                "provider": "failed",
+                "code": "PROVIDER_ERROR",
+                "retryable": false,
+                "message": "Offline fixture"
+              }
+            ]
+          },
+          "cached": false,
+          "tookMs": 30
+        }
+      }
+    },
+    {
+      "operation": "getAvailabilityProgressively",
+      "input": {
+        "type": "anime",
+        "title": "Orbit"
+      },
+      "order": ["embed", "failed", "direct"],
+      "events": [
+        {
+          "call": "embed",
+          "query": {
+            "type": "anime",
+            "title": "Orbit"
+          }
+        },
+        {
+          "call": "failed",
+          "query": {
+            "type": "anime",
+            "title": "Orbit"
+          }
+        },
+        {
+          "call": "direct",
+          "query": {
+            "type": "anime",
+            "title": "Orbit"
+          }
+        },
+        {
+          "finished": "embed",
+          "ms": 10
+        },
+        {
+          "finished": "failed",
+          "ms": 20
+        },
+        {
+          "finished": "direct",
+          "ms": 30
+        }
+      ],
+      "snapshots": [
+        {
+          "availability": {
+            "query": {
+              "type": "anime",
+              "title": "Orbit"
+            },
+            "item": {
+              "type": "anime",
+              "title": "Orbit"
+            },
+            "options": [
+              {
+                "id": "embed",
+                "provider": "embed",
+                "availability": "available",
+                "player": {
+                  "kind": "embed",
+                  "label": "embed"
+                },
+                "access": {
+                  "url": "https://example.test/embed"
+                },
+                "attributions": [
+                  {
+                    "provider": "embed",
+                    "optionId": "embed",
+                    "availability": "available"
+                  }
+                ]
+              }
+            ],
+            "sourceProviders": [
+              {
+                "provider": "embed"
+              }
+            ],
+            "checkedAt": "2026-01-01T00:00:00.010Z",
+            "meta": {
+              "providers": {
+                "requested": ["embed", "failed", "direct"],
+                "successful": ["embed"],
+                "failed": []
+              },
+              "cached": false,
+              "tookMs": 10
+            }
+          },
+          "state": "pending",
+          "pendingProviders": ["failed", "direct"]
+        },
+        {
+          "availability": {
+            "query": {
+              "type": "anime",
+              "title": "Orbit"
+            },
+            "item": {
+              "type": "anime",
+              "title": "Orbit"
+            },
+            "options": [
+              {
+                "id": "embed",
+                "provider": "embed",
+                "availability": "available",
+                "player": {
+                  "kind": "embed",
+                  "label": "embed"
+                },
+                "access": {
+                  "url": "https://example.test/embed"
+                },
+                "attributions": [
+                  {
+                    "provider": "embed",
+                    "optionId": "embed",
+                    "availability": "available"
+                  }
+                ]
+              }
+            ],
+            "sourceProviders": [
+              {
+                "provider": "embed"
+              }
+            ],
+            "checkedAt": "2026-01-01T00:00:00.020Z",
+            "meta": {
+              "providers": {
+                "requested": ["embed", "failed", "direct"],
+                "successful": ["embed"],
+                "failed": [
+                  {
+                    "provider": "failed",
+                    "code": "PROVIDER_ERROR",
+                    "retryable": false,
+                    "message": "Offline fixture"
+                  }
+                ]
+              },
+              "cached": false,
+              "tookMs": 20
+            }
+          },
+          "state": "pending",
+          "pendingProviders": ["direct"]
+        }
+      ],
+      "result": {
+        "availability": {
+          "query": {
+            "type": "anime",
+            "title": "Orbit"
+          },
+          "item": {
+            "type": "anime",
+            "title": "Orbit"
+          },
+          "options": [
+            {
+              "id": "embed",
+              "provider": "embed",
+              "availability": "available",
+              "player": {
+                "kind": "embed",
+                "label": "embed"
+              },
+              "access": {
+                "url": "https://example.test/embed"
+              },
+              "attributions": [
+                {
+                  "provider": "embed",
+                  "optionId": "embed",
+                  "availability": "available"
+                }
+              ]
+            },
+            {
+              "id": "direct",
+              "provider": "direct",
+              "availability": "available",
+              "player": {
+                "kind": "mp4",
+                "label": "direct"
+              },
+              "access": {
+                "url": "https://example.test/direct"
+              },
+              "attributions": [
+                {
+                  "provider": "direct",
+                  "optionId": "direct",
+                  "availability": "available"
+                }
+              ]
+            }
+          ],
+          "sourceProviders": [
+            {
+              "provider": "embed"
+            },
+            {
+              "provider": "direct"
+            }
+          ],
+          "checkedAt": "2026-01-01T00:00:00.030Z",
+          "state": {
+            "status": "degraded",
+            "degradedBy": ["provider"]
+          },
+          "meta": {
+            "providers": {
+              "requested": ["embed", "failed", "direct"],
+              "successful": ["embed", "direct"],
+              "failed": [
+                {
+                  "provider": "failed",
+                  "code": "PROVIDER_ERROR",
+                  "retryable": false,
+                  "message": "Offline fixture"
+                }
+              ]
+            },
+            "cached": false,
+            "tookMs": 30
+          }
+        },
+        "state": "complete",
+        "pendingProviders": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,208 @@
+# ME01. Rust library for yaneMedia
+
+Proposed scope after the editorial catalog migration. The reference is
+[core](../packages/core/src/index.ts) and [providers](../packages/providers/src/index.ts)
+at version 2.0.1, repository revision `a57a291`. The TypeScript packages remain available
+to the SDK, API and existing applications.
+
+## Library boundary
+
+The Cargo library will resolve external identities, normalize and merge provider responses,
+map anime releases to canonical seasons, and expose search, details, related titles and
+availability. Consumers need both final availability and a cancellable stream of snapshots.
+The host supplies provider configuration, credentials and network policy.
+
+yaneMedia owns its database, public identifiers, editorial catalog, application caches,
+HTTP responses, SSE framing and playback policy. The library must be usable in a process
+without NestJS, PostgreSQL or a torrent runtime.
+
+## Compatibility checks
+
+Use the same sanitized provider responses, request inputs, clock and completion order in
+both implementations. Record which providers the host enables, including optional ones.
+Keep live credentials and signed URLs out of fixtures and logs.
+
+| Scenario              | Evidence required before integration                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------ |
+| Identity and search   | Compare strong ID matches, conflicts, deduplication, ranking and pagination.                           |
+| Details and relations | Compare provenance, missing fields, partial failures, related titles and episode offsets.              |
+| Availability          | Compare source order, direct and embed results, intermediate snapshots, final result and errors.       |
+| Failure and recovery  | Exercise timeouts, cancellation before and after the first result, cache expiry and provider recovery. |
+
+Before integration, record the reviewed Cargo revision, reproducible comparison commands,
+remaining limitations and resource measurements. Resolve unexplained differences before
+yaneMedia switches providers. Keep the TypeScript implementation available for rollback.
+
+## ME01-01 consumer inventory
+
+Observed on yaneMedia `bc60884` with both packages pinned to 2.0.1. Paths below
+are relative to its `backend/src/media/`. Home and Public share `media.module.ts`
+and `media-engine.config.ts` through ApplicationModule. The host enables debug
+and counts provider results for search, details and relations with
+`media-provider-diagnostics.ts`. Registration depends on trimmed settings in each
+deployment. The engine selects eligible providers by operation, type and lookup.
+Server torrent playback in Home and local playback in Public stay outside this library.
+
+Use TypeScript as evidence of existing behavior. For each port, identify the consumer,
+preserve required outcomes, test intentional fixes against the original case and
+document omissions. Avoid copying unused adapters, redundant work or implementation
+details solely to match a trace. Keep the original baseline for review.
+
+### Calls and ownership
+
+- `media.service.ts` calls `MediaEngine.search` with Russian language, optional title,
+  type, genre, year, minimum rating, limit and offset (window up to 250).
+  Country discovery and other direct site HTTP calls are separate.
+- `getDetails` takes external IDs and optional type for cards, summaries, anime
+  traversal and playback. Cards use Russian, playback preparation omits language
+  and can pass a signal. The host checks catalog identity and removes redundant MAL
+  alongside exact Shikimori for known anime. AniLiberty can request Russian details
+  with a signal through `anime-streaming-titles.ts`.
+- `getRelatedMedia` uses anime IDs, Russian and limit 100. Shikimori REST and
+  AniList supply relations. The host follows reciprocal links and handles gaps.
+  The only extra runtime package import outside the factory is
+  `mapAnimeReleasesToCanonicalSeasons` from core in `anime-season-chain.ts`.
+  It maps release and season episode counts to season numbers and offsets.
+  The host tries shorter prefixes and rejects conflicts with declared seasons.
+  Other imports outside composition supply types only.
+- `getAvailability` and `getAvailabilityProgressively` take type, IDs, title,
+  optional year, anime kind, season, episode, absolute number and release selection,
+  plus playback user agent. The stream accepts cancellation. Keep source order,
+  translations, access, episodes, pending and complete states. The host maps DTOs,
+  handles cached embeds and frames SSE. No SDK server, torrent providers, IMDb
+  dataset, KinoBD or other unregistered exports are required by these calls.
+
+### Registration and budgets
+
+[IdentityResolver](../packages/core/src/identity/resolver.ts) runs inside core.
+All five sources register without keys, with 10 s overall and 5 s per source.
+In order, Wikidata accepts IMDb/TMDB/Kinopoisk/Wikidata for non-anime or AniList/MAL
+for anime, AniList accepts anime AniList/MAL, Shikimori and Shikimori Cinema each
+accept anime Shikimori/MAL, and Aderom accepts non-movies with Kinopoisk.
+
+All eight metadata adapters register for search and details. The two primary
+adapters report `PROVIDER_UNAUTHORIZED` on requests without their setting.
+The others are fallback routes.
+
+| Provider          | Types         | Setting                           | Budget (ms) |
+| ----------------- | ------------- | --------------------------------- | ----------- |
+| tmdb-official     | movie, series | TMDB_API_KEY                      | 3500        |
+| shikimori-graphql | anime         | MEDIA_ENGINE_SHIKIMORI_USER_AGENT | 3500        |
+| tmdb              | movie, series | none                              | 3000        |
+| cinemeta          | movie, series | none                              | 15000       |
+| shikimori         | anime         | none                              | 5000        |
+| anilist           | anime         | none                              | 5000        |
+| tvmaze            | series        | none                              | 5000        |
+| wikidata          | movie, series | none                              | 5000        |
+
+Streaming registration order follows the table. A missing or blank key skips that
+row. Each gets 10000 ms except VideoHUB (20000 ms).
+
+| Provider             | Required setting | Output                 |
+| -------------------- | ---------------- | ---------------------- |
+| kodik-streaming      | KODIK_API_KEY    | embed                  |
+| filmix-streaming     | FILMIX_API_KEY   | MP4 movies and series  |
+| collaps-streaming    | COLLAPS_API_KEY  | embed                  |
+| alloha-streaming     | ALOHA_API_KEY    | embed                  |
+| mirage-streaming     | MIRAGE_API_KEY   | embed                  |
+| aderom-streaming     | none             | embed series and anime |
+| aniliberty-streaming | none             | anime HLS              |
+| veoveo-streaming     | VEOVEO_API_KEY   | HLS                    |
+| veoveo-embed         | VEOVEO_API_KEY   | embed                  |
+| videohub-streaming   | none             | MP4                    |
+
+The host wraps episode lookups for Collaps, Alloha, Mirage, VeoVeo direct and
+VideoHUB in `anime-streaming-releases.ts`. Host policy covers MediaEgress, redirect
+limits (0 for the three keyed embed factories, 3 for Aderom/AniLiberty, default 2
+otherwise), explicit public token URLs for Alloha, Mirage and VeoVeo embeds, and
+Filmix's HTTP token exception with optional `FILMIX_API_BASE_URL`. Keep these
+exceptions opt-in and credentials out of diagnostics. When both proxy routes
+are enabled, host header budgets for replayable requests are 900 ms for metadata,
+1900 ms for streaming and up to three 1500 ms attempts for Shikimori. Transport
+failure can trigger direct fallback. A successful fallback pauses Happ for that
+origin for 15 s. These limits are separate from engine timeouts.
+
+[Core](../packages/core/src/engine/engine.ts) shares a provider budget across calls
+within an operation. The host sets a 20 s default. Routed details also impose
+6 s overall for the route, 2 s primary including a possible retry, up to 3.5 s
+fallback within the remaining time. The circuit breaker defaults to three transient
+failures, with host recovery after 10 s. Shared MemoryCache defaults to 500 entries,
+5 min TTL and 30 min stale TTL. Host `media-engine-cache.ts` caps clean empty
+searches at 15 s without stale and skips failed empty searches. Recoverable details
+(warnings, failures, stale or missing movie/series backdrop) get at most 15 s
+fresh. `YANEMEDIA_CATALOG_SYNC=1` skips those writes and stale details reads.
+
+[Error codes](../packages/core/src/errors/types.ts) distinguish invalid query,
+provider and unknown failures. Preserve provider name, retryability, timeout,
+unauthorized, rate limit, unavailable, invalid or excessive response, unsupported
+and generic failures. Keep cancellation distinct. The host reads failures from
+meta or error cause, handles stale and partial results and maps engine
+`PROVIDER_ERROR` to 503, also empty search with failures. A failed availability
+lookup can still use cached embeds. Other errors propagate.
+
+### Offline comparison
+
+From media-engine with installed workspace dependencies and built core/providers
+(`pnpm --filter @media-engine/core build` then `pnpm --filter @media-engine/providers build`
+if needed), run on Node 26.15.1 with network access denied.
+
+```sh
+node --permission --allow-fs-read=. scripts/rust-baseline.mjs
+```
+
+The [runner](../scripts/rust-baseline.mjs) checks the [reference](rust-baseline.json)
+by value, including array order. Use `--print` for a candidate or pass a JSON path
+to check a copy. The revision identifies the original TS source. Review differences
+before changing any fixture. The runner uses no environment settings or live keys.
+
+The nine cases isolate AniList identity, Shikimori REST search with GraphQL
+enrichment, details, sequel, season mapping, and both availability APIs in two
+completion orders. Streaming doubles finish at logical times 10/20/30 ms with
+one failure between successes. The first option follows completion, final order
+follows registration. After failure the visible options repeat but pending providers
+change. Check that distinction in ME01-05. AniList receives the same POST twice
+while IDs expand. Investigate reuse in ME01-03 before copying the extra request.
+
+This is a starting sample. Extend it for conflicts, remaining adapters, configured
+and missing credentials, cache, real deadlines and cancellation in ME01-02–06.
+It does not measure latency or exercise the host, real services or Rust.
+
+## ME01-02 standalone library
+
+The [Cargo crate](../rust/Cargo.toml) is an unpublished prototype. From media-engine
+with Rust 1.101.0 and the locked Cargo dependencies cached, run
+
+```sh
+cd rust
+cargo run --locked --offline --example related
+cargo test --locked --offline --test related
+cargo clippy --locked --offline --lib --example related --test related -- -D warnings
+```
+
+On a fresh machine, first run `cargo fetch --locked` in `rust/`. The
+[example](../rust/examples/related.rs) uses an inline response. Only the
+[comparison test](../rust/tests/related.rs) reads the saved TS reference.
+Neither needs Node, a server, database, credentials or playback software.
+Tokio runs the example and async tests only.
+
+The [public types](../rust/src/lib.rs) keep external IDs as strings keyed by
+namespace. Source attribution includes provider, IDs and URL. A partial result
+retains successful data and lists individual failures under `meta.providers.failed`.
+Total failure returns `Error::Providers` with the causes. The host supplies a
+monotonic clock in milliseconds and an HTTPS GET that bounds the body and maps
+transport errors to sanitized failures. Signal cancellation with `Error::Cancelled`
+or drop the operation. The GET must release its resources on drop.
+
+The [first operation](../rust/src/related.rs) covers the Russian Shikimori anime
+lookup used by both modes of yaneMedia for season traversal. Supply a positive
+decimal Shikimori ID and a limit of 0–100. Other IDs pass through in the query.
+The adapter applies the limit before decoding individual records and skips
+invalid anime IDs. Only equal IDs with the same relation kind coalesce. The first episode count
+wins on conflict. A missing release status stays absent, so the host cannot infer
+a playable season from episode count alone. The comparison checks the complete
+ME01-01 request and result, including order, attribution and omitted fields.
+
+This slice excludes poster and rating enrichment unused by the season chain.
+It does not implement general ID resolution, multiple providers, production HTTP,
+debug timing per provider, caching or deadlines. Extend coverage in ME01-03–06
+before integration. The TS packages remain unchanged.
