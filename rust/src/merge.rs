@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use unicode_normalization::UnicodeNormalization;
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Candidate {
     pub provider: String,
@@ -23,7 +23,7 @@ pub struct Candidate {
     pub ids: ExternalIds,
 }
 impl Candidate {
-    fn titles(&self) -> impl Iterator<Item = &str> {
+    pub(crate) fn titles(&self) -> impl Iterator<Item = &str> {
         std::iter::once(&self.title)
             .chain(&self.original_title)
             .chain(&self.alternative_titles)

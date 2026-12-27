@@ -173,35 +173,7 @@ where
     }
     let start = now_ms();
     let bytes = get(format!("https://shikimori.one/api/animes/{id}/related")).await?;
-    let invalid_response = |_| {
-        Error::Providers(vec![Failure {
-            provider: PROVIDER.into(),
-            code: FailureCode::ProviderInvalidResponse,
-            retryable: false,
-            message: "Invalid Shikimori relations".into(),
-        }])
-    };
-    let entries: Vec<serde_json::Value> =
-        serde_json::from_slice(&bytes).map_err(invalid_response)?;
-    let mut relations: Vec<Relation> = Vec::new();
-    for value in entries.into_iter().take(query.limit.into()) {
-        let entry = serde_json::from_value(value).map_err(invalid_response)?;
-        let Some(relation) = map_entry(entry) else {
-            continue;
-        };
-        if let Some(prev) = relations
-            .iter_mut()
-            .find(|r| r.kind == relation.kind && r.item.ids == relation.item.ids)
-        {
-            for title in relation.item.alternative_titles {
-                if !prev.item.alternative_titles.contains(&title) {
-                    prev.item.alternative_titles.push(title);
-                }
-            }
-        } else {
-            relations.push(relation);
-        }
-    }
+    let (relations, _) = decode_related(&bytes, query.limit)?;
     Ok(RelatedResponse {
         query,
         relations,
@@ -216,4 +188,39 @@ where
             stale: None,
         },
     })
+}
+
+pub(crate) fn decode_related(bytes: &[u8], limit: u8) -> Result<(Vec<Relation>, usize), Error> {
+    let invalid_response = |_| {
+        Error::Providers(vec![Failure {
+            provider: PROVIDER.into(),
+            code: FailureCode::ProviderInvalidResponse,
+            retryable: false,
+            message: "Invalid Shikimori relations".into(),
+        }])
+    };
+    let entries: Vec<serde_json::Value> =
+        serde_json::from_slice(bytes).map_err(invalid_response)?;
+    let mut relations: Vec<Relation> = Vec::new();
+    let mut count = 0;
+    for value in entries.into_iter().take(limit.into()) {
+        let entry = serde_json::from_value(value).map_err(invalid_response)?;
+        let Some(relation) = map_entry(entry) else {
+            continue;
+        };
+        count += 1;
+        if let Some(prev) = relations
+            .iter_mut()
+            .find(|r| r.kind == relation.kind && r.item.ids == relation.item.ids)
+        {
+            for title in relation.item.alternative_titles {
+                if !prev.item.alternative_titles.contains(&title) {
+                    prev.item.alternative_titles.push(title);
+                }
+            }
+        } else {
+            relations.push(relation);
+        }
+    }
+    Ok((relations, count))
 }

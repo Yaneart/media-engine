@@ -265,3 +265,57 @@ Intentional differences covered by [regressions](../rust/tests/identity.rs):
 - Two identical Cinemeta rows can outvote a higher-priority TMDB title in TS.
   Count each provider once per normalized Russian title while retaining member
   attribution. The tie then goes to TMDB.
+
+## ME01-04 search, details and relations
+
+[MetadataClient](../rust/src/metadata/mod.rs) registers the eight metadata
+providers in the host order above. Pass a bounded JSON transport as in the
+[comparison tests](../rust/tests/metadata.rs). An IdentityRequest describes a
+GET or a JSON POST. The transport attaches the TMDB api_key and Shikimori GraphQL
+User-Agent only to their respective origins. Set tmdb_configured and
+shikimori_configured to reflect those settings. Missing settings produce
+PROVIDER_UNAUTHORIZED on use. Return JSON null for an absent details document
+(HTTP 404), provider failures for transport errors and Error::Cancelled on abort.
+The host owns egress, redirects, and time limits. No real credentials or live HTTP
+are used by the comparison.
+
+- Search accepts Russian or omitted language. Apply the provider window first,
+  rank groups using title relevance, votes, ratings, IDs and source support,
+  then apply final filters and pagination. A page is at most 100 items within
+  the first 250. Keep failures alongside usable results. Both deployments use
+  this distinction for empty searches. Russian routed search excludes standalone
+  AniList discovery. It can still contribute IDs, details, artwork and relations.
+- Details prefer a complete primary result, then a compatible fallback or a
+  composite with a localized text anchor. The single-provider reference also
+  exercises the legacy path for sparse responses. Source IDs and identity
+  evidence are separate. Fields use HTTPS image URLs and genre names. For anime
+  the release date supplies airedOn, and anime_episodes yields consecutive
+  episode and absolute numbers without allocating a provider-sized array.
+  Both TMDB adapters require each supplied TMDB and IMDb ID to match.
+  Genre keys normalize hyphens, underscores and spaces, including the Sci-Fi,
+  Reality-TV and Talk-Show values sent by the catalog.
+- Related titles retain the fields used by anime-season-chain, including type,
+  kind, status, year, aliases, episode counts and source IDs. Artwork and ratings
+  on links, SDK debug ranking explanations and raw provider payloads are omitted.
+  [Season mapping](../rust/src/seasons.rs) requires exact contiguous counts,
+  permits future seasons and rejects zero, overflows and incomplete partitions.
+  The host filters specials, handles ambiguous branches, validates declared
+  seasons, chooses prefixes and registers works. IDs outside the GraphQL Int
+  range produce a local AniList failure and preserve Shikimori relations.
+- [Offline TS reference](../scripts/rust-metadata.mjs) checks the original
+  page-size defect. With page-relative offsets, Shikimori discovery for offset
+  50 and limit 2 requests sizes 50 then 2, repeats records 3 and 4 and returns
+  an empty page. Rust keeps size 50 and returns 51 and 52. This fixture models
+  page arithmetic without asserting behavior of the live endpoint.
+
+From rust/ run
+`cargo test --locked --offline --test metadata --test related --test identity -- --include-ignored`
+with the built TS packages and Node 26. The comparison covers 44 SDK operations,
+the page regression and nine partitions. It checks request paths, parameters,
+GraphQL variables, SPARQL selectors, provider summaries, result counts and consumer fields.
+The original ME01-01 snapshot stays unchanged. The 503 relation case compares
+the final failure and ignores the repeated TS attempt. Calls are sequential.
+Retry policy, scheduling, elapsed time, shared cache, recovery and cancellation
+under load belong to ME01-06. This matrix does not establish parity on every
+upstream payload, locale collation tie or combination of enrichment providers.
+B04 owns HTTP DTOs, host fallback, diagnostics and the actual switch.

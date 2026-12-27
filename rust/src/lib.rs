@@ -85,3 +85,8 @@ mod identity;
 mod merge;
 pub use identity::*;
 pub use merge::*;
+
+mod metadata;
+pub use metadata::*;
+mod seasons;
+pub use seasons::*;

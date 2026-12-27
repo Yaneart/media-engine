@@ -1,0 +1,34 @@
+SELECT ?item (GROUP_CONCAT(DISTINCT STR(?instanceValue); separator="|") AS ?instances)
+    (SAMPLE(?imdbValue) AS ?imdb)
+    (MIN(?releaseValue) AS ?releaseDate)
+    (SAMPLE(?imageValue) AS ?image)
+    (SAMPLE(?originalValue) AS ?originalTitle)
+    (SAMPLE(?requestedLabelValue) AS ?requestedLabel)
+    (SAMPLE(?englishLabelValue) AS ?englishLabel)
+    (SAMPLE(?requestedDescriptionValue) AS ?requestedDescription)
+    (SAMPLE(?englishDescriptionValue) AS ?englishDescription)
+  WHERE {
+    @selector
+    OPTIONAL { ?item wdt:P31 ?instanceValue. }
+    OPTIONAL { ?item wdt:P345 ?imdbValue. }
+    OPTIONAL { ?item wdt:P577 ?releaseValue. }
+    OPTIONAL { ?item wdt:P18 ?imageValue. }
+    OPTIONAL { ?item wdt:P1476 ?originalValue. }
+    OPTIONAL {
+      ?item rdfs:label ?requestedLabelValue.
+      FILTER(LANG(?requestedLabelValue) = "ru")
+    }
+    OPTIONAL {
+      ?item rdfs:label ?englishLabelValue.
+      FILTER(LANG(?englishLabelValue) = "en")
+    }
+    OPTIONAL {
+      ?item schema:description ?requestedDescriptionValue.
+      FILTER(LANG(?requestedDescriptionValue) = "ru")
+    }
+    OPTIONAL {
+      ?item schema:description ?englishDescriptionValue.
+      FILTER(LANG(?englishDescriptionValue) = "en")
+    }
+  }
+  GROUP BY ?item
